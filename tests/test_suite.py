@@ -24,6 +24,7 @@ from llmserve.runner.suite import (
     RunFn,
     Suite,
     estimate_minutes,
+    finished_run,
     load_suite,
     manifest_path,
     parse_set,
@@ -65,6 +66,8 @@ CONTRACT_SUITES = {
     "kv-pressure",
     "capacity-generation-heavy",
     "capacity-azure-conv",
+    "paper-01",
+    "paper-01-trace",
     "dev-concurrency",
     "dev-prompt-length",
 }
@@ -223,6 +226,27 @@ def test_invalid_points_are_reported_with_their_label(tmp_path: Path) -> None:
 
 
 # --- running ---
+
+
+def test_plan_marks_points_done_once_they_have_run(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from llmserve.cli import main
+
+    path = write_suite(tmp_path, SWEEP)
+    suite = load_suite(path)
+    out = tmp_path / "results"
+    assert [finished_run(p, out) for p in plan_suite(suite)] == [None] * len(plan_suite(suite))
+
+    run(suite, out)
+
+    assert all(finished_run(p, out) for p in plan_suite(suite))
+    with pytest.raises(SystemExit) as exit_:
+        main(["suite", str(path), "--plan", "--out", str(out)])
+    assert exit_.value.code == 0
+    rows = capsys.readouterr().out.splitlines()[:-1]
+    assert len(rows) == len(plan_suite(suite))
+    assert all(row.split()[3] == "done" for row in rows)
 
 
 def test_run_writes_the_manifest_and_a_rerun_skips_everything(tmp_path: Path) -> None:
@@ -385,7 +409,9 @@ def test_estimate_grows_with_overload_and_needs_a_latency_model(tmp_path: Path) 
 
 
 def committed_suites() -> list[Path]:
-    return sorted((REPO / "configs" / "suites").rglob("*.yaml"))
+    return sorted(
+        [*(REPO / "configs" / "suites").rglob("*.yaml"), *(REPO / "experiments").glob("*.yaml")]
+    )
 
 
 @pytest.mark.parametrize("path", committed_suites(), ids=lambda p: p.stem)

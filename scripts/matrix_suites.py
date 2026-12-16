@@ -44,6 +44,9 @@ from typing import Any
 
 import yaml
 
+from llmserve.config.schema import Replay
+from llmserve.workload.arrivals import replay_rate
+
 POLICIES = ("fifo", "spf", "sjf", "priority")
 SEED = 42
 SUITES = Path(__file__).resolve().parent.parent / "configs" / "suites"
@@ -590,6 +593,205 @@ def kv_pressure(max_in_flight: int) -> dict[str, Any]:
     }
 
 
+# Phase 7 `paper_01`: three setups on four workloads at three loads, against the threshold-256
+# server with the KV pool of the capacity suites. Capacities are each workload's ρ = 1.
+PAPER_SEED = 2000
+PAPER_SEEDS = 2
+PAPER_RHOS = (0.5, 0.85, 1.2)
+PAPER_KV = 0.5
+EXPERIMENTS = SUITES.parent.parent / "experiments"
+# (label, description, class weights, capacity in req/s, bursty arrivals)
+PAPER_WORKLOADS: list[tuple[str, str, dict[str, float], float, bool]] = [
+    ("interactive", "the interactive class alone", {"interactive": 1.0}, 0.4, False),
+    (
+        "lch",
+        "long_context at half the arrivals",
+        {"interactive": 0.35, "long_context": 0.50, "generation_heavy": 0.15},
+        0.1,
+        False,
+    ),
+    (
+        "gh",
+        "generation_heavy at half the arrivals",
+        {"interactive": 0.35, "long_context": 0.15, "generation_heavy": 0.50},
+        0.1,
+        False,
+    ),
+    (
+        "mixb",
+        "E07's mixed classes under bursty arrivals",
+        {"interactive": 0.60, "long_context": 0.25, "generation_heavy": 0.15},
+        0.15,
+        True,
+    ),
+]
+# A bursty cycle: 240 s at half the mean rate, then 60 s at three times it, so the mean is
+# rho × capacity. Four cycles fill the 1200 s window.
+BURST_CYCLES = 4
+BURST_QUIET_S, BURST_QUIET_X = 240, 0.5
+BURST_PEAK_S, BURST_PEAK_X = 60, 3.0
+
+
+def bursty(mean_rps: float) -> dict[str, Any]:
+    cycle = [
+        {"duration_s": BURST_QUIET_S, "rate": round(mean_rps * BURST_QUIET_X, 6)},
+        {"duration_s": BURST_PEAK_S, "rate": round(mean_rps * BURST_PEAK_X, 6)},
+    ]
+    return {"process": "bursty", "phases": cycle * BURST_CYCLES}
+
+
+PAPER_SETUPS: list[tuple[str, dict[str, Any]]] = [
+    ("fifo", {"gateway.scheduler.name": "fifo"}),
+    (
+        "waas",
+        {
+            "gateway.scheduler.name": "waas",
+            "gateway.scheduler.params": {
+                "cost_weight": EVAL_COST_WEIGHT,
+                "max_bypass": PAIRED_MAX_BYPASS,
+            },
+        },
+    ),
+    ("none", {"gateway.enabled": False}),
+]
+
+
+def paper_common(prior: str) -> dict[str, Any]:
+    """Gateway FIFO and WAAS share the overload suite's cap; `none` turns the gateway off."""
+    return {
+        "repetitions": 1,
+        "gateway": {
+            "enabled": True,
+            "max_in_flight": OVERLOAD_CAP,
+            "output_estimator": "class_prior",
+            "output_prior": prior,
+        },
+        "server.long_prefill_token_threshold": TUNING_THRESHOLD,
+        "server.gpu_memory_utilization": PAPER_KV,
+        "measurement.warmup_s": 120,
+        "measurement.cooldown_s": 60,
+        "measurement.request_timeout_s": 1800,
+    }
+
+
+def paper_01() -> dict[str, Any]:
+    """One suite, one server. Points run seed, then workload, then rho, so a stop leaves whole
+    seeds; each (seed, workload, rho) block runs its setups back to back, in reversed order on
+    alternate blocks."""
+    setups = PAPER_SETUPS
+    points = []
+    block = 0
+    for k in range(PAPER_SEEDS):
+        for name, _, weights, capacity, burst in PAPER_WORKLOADS:
+            for rho in PAPER_RHOS:
+                load: dict[str, Any] = {
+                    "mode": "open",
+                    "duration_s": 1200,
+                    "capacity_rps": capacity,
+                    "arrival": (
+                        bursty(rho * capacity) if burst else {"process": "poisson", "rho": rho}
+                    ),
+                }
+                for setup, extra in setups if block % 2 == 0 else reversed(setups):
+                    points.append(
+                        {
+                            "label": f"s{k}-{name}-rho{round(rho * 100):03d}-{setup}",
+                            "set": {
+                                "seed": PAPER_SEED + k,
+                                "load": load,
+                                "workload.classes": classes(weights),
+                                **extra,
+                            },
+                        }
+                    )
+                block += 1
+    workloads = "; ".join(
+        f"{name} ({text}, capacity {cap:g} req/s)" for name, text, _, cap, _ in PAPER_WORKLOADS
+    )
+    return {
+        "suite": "paper-01",
+        "description": (
+            f"Phase 7 paper_01: gateway FIFO and WAAS (cost_weight {EVAL_COST_WEIGHT:g}, "
+            f"max_bypass {PAIRED_MAX_BYPASS}, class-prior estimates) at max_in_flight "
+            f"{OVERLOAD_CAP}, and no gateway, on four workloads: {workloads}. rho "
+            f"{', '.join(f'{r:g}' for r in PAPER_RHOS)} of each capacity, {PAPER_SEEDS} held-out "
+            f"seeds from {PAPER_SEED}, 1200 s windows (warm-up 120 s, cool-down 60 s trimmed). "
+            f"mixb is Poisson in {BURST_CYCLES} cycles of {BURST_QUIET_S} s at "
+            f"{BURST_QUIET_X:g}x the mean rate then {BURST_PEAK_S} s at {BURST_PEAK_X:g}x; its "
+            "rho is in the label. Each (seed, workload, rho) block runs its setups back to back "
+            "in alternating order, against one FCFS vLLM started with "
+            f"--long-prefill-token-threshold {TUNING_THRESHOLD} --gpu-memory-utilization "
+            f"{PAPER_KV:g}. Generated by scripts/matrix_suites.py; edit that, not this file."
+        ),
+        "base": "../configs/baseline/e07.yaml",
+        "set": paper_common("configs/output_priors/mixed.json"),
+        "points": points,
+    }
+
+
+TRACE_WINDOWS = ("steady", "bursty")
+TRACE_RHO = 0.85
+TRACE_CAPACITY = 0.1
+# The classes of configs/suites/capacity_azure_conv.yaml: thresholds as in
+# scripts/azure_trace.py, lengths unused because the trace supplies them.
+TRACE_CLASSES: list[dict[str, Any]] = [
+    {
+        "name": "long_context",
+        "match": {"prompt_min": 2048},
+        **{k: v for k, v in CLASSES["long_context"].items() if k != "prompt"},
+        "prompt": {"distribution": "fixed", "tokens": 2048},
+    },
+    {
+        "name": "generation_heavy",
+        "match": {"output_min": 256},
+        **{k: v for k, v in CLASSES["generation_heavy"].items() if k != "output"},
+        "output": {"distribution": "fixed", "tokens": 512},
+    },
+    {"name": "interactive", **CLASSES["interactive"]},
+]
+
+
+def paper_01_trace() -> dict[str, Any]:
+    """The paper_01 setups replaying both Azure trace windows at rho 0.85 of the trace's
+    capacity. A window's arrivals and lengths are fixed, so one seed."""
+    setups = PAPER_SETUPS
+    points = []
+    for j, window in enumerate(TRACE_WINDOWS):
+        trace = f"configs/traces/azure-conv-2023-{window}.csv"
+        raw = replay_rate(Replay(process="replay", trace=str(EXPERIMENTS.parent / trace)))
+        scale = round(TRACE_RHO * TRACE_CAPACITY / raw, 6)
+        for setup, extra in setups if j % 2 == 0 else reversed(setups):
+            points.append(
+                {
+                    "label": f"{window}-{setup}",
+                    "set": {
+                        "load": {
+                            "mode": "open",
+                            "duration_s": 1800,
+                            "arrival": {"process": "replay", "trace": trace, "time_scale": scale},
+                        },
+                        "workload": {"trace": trace, "classes": TRACE_CLASSES},
+                        **extra,
+                    },
+                }
+            )
+    return {
+        "suite": "paper-01-trace",
+        "description": (
+            "Phase 7 trace replay: the paper_01 setups (azure-conv class priors) on the steady "
+            "and bursty windows of the Azure LLM inference trace 2023 (conversation, "
+            f"configs/traces/), each slowed to rho {TRACE_RHO:g} of the trace's capacity "
+            f"({TRACE_CAPACITY:g} req/s, capacity-azure-conv). 150 requests over about 1765 s "
+            "in an 1800 s window (warm-up 120 s, cool-down 60 s trimmed). Each window runs its "
+            "setups back to back in alternating order, on the paper_01 server. Generated by "
+            "scripts/matrix_suites.py; edit that, not this file."
+        ),
+        "base": "../configs/baseline/e07.yaml",
+        "set": {**paper_common("configs/output_priors/azure-conv.json"), "seed": PAPER_SEED},
+        "points": points,
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--max-in-flight", type=int, required=True)
@@ -621,6 +823,16 @@ def main() -> None:
     ):
         header = f"# Generated by scripts/matrix_suites.py --max-in-flight {args.max_in_flight}.\n"
         path.write_text(header + yaml.safe_dump(body, sort_keys=False, width=100))
+        print(f"wrote {path.relative_to(SUITES.parent.parent)} ({len(body['points'])} points)")
+    for path, body in (
+        (EXPERIMENTS / "paper_01.yaml", paper_01()),
+        (EXPERIMENTS / "paper_01_trace.yaml", paper_01_trace()),
+    ):
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(
+            "# Generated by scripts/matrix_suites.py.\n"
+            + yaml.safe_dump(body, sort_keys=False, width=100)
+        )
         print(f"wrote {path.relative_to(SUITES.parent.parent)} ({len(body['points'])} points)")
 
 
