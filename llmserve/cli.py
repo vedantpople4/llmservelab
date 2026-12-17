@@ -97,6 +97,7 @@ def _suite(
     from llmserve.runner.suite import (
         MissingRuntimeValue,
         estimate_minutes,
+        finished_run,
         load_suite,
         parse_set,
         plan_suite,
@@ -118,7 +119,11 @@ def _suite(
             minutes = estimate_minutes(point)
             total += minutes or 0.0
             est = "n/a" if minutes is None else f"~{minutes:.0f} min"
-            print(f"{point.label:<12} {point.experiment:<32} {point.config_hash[:12]}  {est}")
+            status = "done" if finished_run(point, Path(out)) else "pending"
+            print(
+                f"{point.label:<12} {point.experiment:<32} {point.config_hash[:12]}  {status:<7}  "
+                f"{est}"
+            )
         print(f"total ~{total:.0f} min (rough estimate)")
         return 0
     try:
@@ -291,7 +296,9 @@ def main(argv: list[str] | None = None) -> None:
         help="override a config field for every point, e.g. load.capacity_rps=3.2",
     )
     suite.add_argument(
-        "--plan", action="store_true", help="list points and duration estimates; run nothing"
+        "--plan",
+        action="store_true",
+        help="list points, whether each is done in --out, and duration estimates; run nothing",
     )
     regress = sub.add_parser(
         "regress", help="run the standard workload and flag metrics that moved > 10%%"

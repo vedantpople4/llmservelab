@@ -466,7 +466,7 @@ async def _run_point(
     progress: Callable[[str], None],
     run: RunFn,
 ) -> ManifestPoint:
-    done = _finished_run(point, out_root)
+    done = finished_run(point, out_root)
     if done is not None:
         progress(f"{tag}: skipped, {done} already has this config")
         return _entry(point, "skipped", run_dir=done)
@@ -498,11 +498,11 @@ def _resting_entry(
 ) -> ManifestPoint:
     if previous is not None and previous.config_hash == point.config_hash:
         return previous
-    done = _finished_run(point, out_root)
+    done = finished_run(point, out_root)
     return _entry(point, "pending") if done is None else _entry(point, "skipped", run_dir=done)
 
 
-def _finished_run(point: SuitePoint, out_root: Path) -> str | None:
+def finished_run(point: SuitePoint, out_root: Path) -> str | None:
     """The run directory (relative to `out_root`) of the point's latest valid run, if that run
     has exactly the point's config and the Mac was fit to measure it."""
     run = latest_run(out_root, point.experiment)
