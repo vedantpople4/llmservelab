@@ -14,7 +14,7 @@ COOLDOWN_S=600
 MAX_TRIES=2
 VLLM=${VLLM:-$HOME/.venv-vllm-metal/bin/vllm}
 SERVER_LOG_DIR=results/_logs
-GPU_APPS='^/Applications/LM Studio.app/Contents/MacOS/|LM Studio Helper \(GPU\)|/\.lmstudio/|llama-server|/\.hermes/|/\.unsloth/'
+GPU_APPS='^/Applications/LM Studio.app/Contents/MacOS/|LM Studio Helper \(GPU\)|(^| )[^ :=]*/\.(lmstudio|hermes|unsloth)/|(^| )[^ :=]*llama-server'
 SERVE=(Qwen/Qwen2.5-7B-Instruct-AWQ --revision b25037543e9394b818fdfca67ab2a00ecc7dd641
   --host 127.0.0.1 --port 8000 --max-model-len 10240 --dtype float16 --no-enable-prefix-caching
   --max-num-seqs 256 --long-prefill-token-threshold 256 --gpu-memory-utilization 0.5)
