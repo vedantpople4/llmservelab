@@ -1,181 +1,317 @@
 # LLMServeLab
 
-A research platform for studying LLM-serving performance and request scheduling.
+[![CI](https://github.com/vedantpople4/llmservelab/actions/workflows/ci.yml/badge.svg)](https://github.com/vedantpople4/llmservelab/actions/workflows/ci.yml)
+![Python](https://img.shields.io/badge/python-3.11%2B-blue)
+![Runs](https://img.shields.io/badge/reportable%20runs-375-informational)
+[![Paper](https://img.shields.io/badge/paper-PDF-lightgrey)](paper/main.pdf)
 
-**Research question:** Can a workload-aware scheduling policy improve tail latency and serving
-efficiency compared with FIFO under heterogeneous LLM workloads, on one Apple-silicon machine
-serving a 7B model through vLLM (ADR-0013)?
+A research platform for measuring LLM-serving performance and testing request schedulers.
 
-**Why:** Production inference creates tradeoffs between latency, throughput, memory, and scheduling
-that model-quality work doesn't cover.
+- **Question.** Can a workload-aware admission scheduler in front of vLLM reduce tail time to
+  first token (TTFT) for short requests, compared with FIFO, without costing throughput?
+- **Answer.** Not on the platform measured. The delay comes from long prompts prefilling inside
+  vLLM, and one server flag removes most of it. An admission order then has little left to fix.
+- **Platform.** One M5 MacBook Air (24 GB) running vLLM 0.31.0 through vllm-metal, serving
+  `Qwen/Qwen2.5-7B-Instruct-AWQ`.
+- **Paper.** [Admission Order Is Not the Lever](paper/main.pdf), 10 pages.
 
-## Try it on your machine
+## Contents
 
-```bash
-git clone https://github.com/vedantpople4/llmservelab && cd llmservelab
-uv sync --extra dev --extra mock
-make reproduce-mock                       # no model needed: the whole pipeline in ~15 min
-```
+- [Key results](#key-results)
+- [Hypotheses](#hypotheses)
+- [Requirements](#requirements)
+- [Setup](#setup)
+- [Running it](#running-it)
+- [How it works](#how-it-works)
+- [Methodology](#methodology)
+- [Data and paper](#data-and-paper)
+- [Project status](#project-status)
+- [Repository layout](#repository-layout)
+- [Documentation](#documentation)
+- [Limitations](#limitations)
 
-With a local model, start Ollama, LM Studio, llama.cpp or MLX and compare FIFO, WAAS and no
-gateway on it in about 15 minutes:
+## Key results
 
-```bash
-ollama pull qwen2.5:1.5b && OLLAMA_NUM_PARALLEL=4 ollama serve      # in another terminal
-uv run llmserve try --kind ollama --endpoint http://localhost:11434/v1 --model qwen2.5:1.5b
-```
+All figures are interactive P95 TTFT unless stated. Every number is rebuilt from stored runs by
+`llmserve report`.
 
-[Run it yourself](docs/run-it-yourself.md) covers every server, NVIDIA GPUs with vLLM, and how
-to read the result.
+- **Head-of-line blocking is real.** Short requests wait 15.3 s in a mixed workload against
+  2.7 s on their own, at equal load.
+- **A server flag fixes most of it.** `--long-prefill-token-threshold 256` cut the tail by about
+  10 s at ρ 0.8 and 0.95, with throughput unchanged. Long-context P95 rose by 8 to 12 s.
+- **Below capacity, the gateway is the cost.** At ρ 0.95: no gateway 5.8 s, gateway FIFO 51.5 s,
+  gateway SPF 28.4 s, all at equal throughput. A gateway cap of 32 or more never queues.
+- **WAAS matches FIFO where the test is fair.** Across 4 workloads × 3 loads × 2 seeds, WAAS is
+  within ±6% of FIFO in every cell whose paired runs had matched GPU clocks. Every 95% CI
+  crosses zero.
+- **Past capacity, ordering only moves the tail.** Mixed bursty load at ρ 1.2:
+  - WAAS: interactive P95 205 s → 127 s, but generation-heavy P95 188 s → 315 s
+  - No gateway: 87 s and 68 s, better on both
+- **KV pressure dominates scheduling.** A 19.5k-token KV pool with 40% long-context requests
+  causes about 250 preemptions per run and a P95 above 4 minutes under every setup.
+- **The GPU clock confounds laptop benchmarks.** The fanless Air's sustained GPU clock varied
+  from 649 to 1237 MHz between runs. A 90 MHz drop turned a 12 s tail into 117 s. Every apparent
+  scheduler effect in the final matrix traced to a clock gap.
 
-## Findings so far
+## Hypotheses
 
-Measured on the M5 MacBook Air with vllm-metal 0.31.0 and Qwen2.5-7B-Instruct-AWQ. Every number
-comes from stored runs through `llmserve report` or `llmserve.analysis`. Write-ups:
-[where the time goes](docs/findings/where-the-time-goes.md) (Phase 4),
-[WAAS on a threshold server](docs/findings/waas-on-a-threshold-server.md) (Phases 6 and 7) and
-[WAAS across workloads](docs/findings/paper-01.md) (the Phase 7 `paper_01` matrix).
-The paper, [Admission Order Is Not the Lever](paper/main.pdf), collects them (LaTeX source in
-`paper/`, built with `make paper`).
-The summaries, configs and redacted metadata of all 375 reportable runs are committed under
-[`results/summaries/`](results/summaries/index.csv). The raw runs are on the
-`results-2026-12-20` GitHub release, and `scripts/publish_results.py` rebuilds both.
+Each rule was fixed in `llmserve/analysis/hypotheses.py` before the runs it judges, except H6.
 
-**Short answer to the research question: not on this platform.** The interactive tail in a mixed
-workload comes mostly from long prompts prefilling inside vLLM, not from the order requests are
-admitted. Setting vLLM's `--long-prefill-token-threshold 256` removes most of it. On that
-server, sending requests straight to vLLM with no gateway beats every gateway ordering tried
-below capacity, including WAAS. Past capacity (ρ 1.2), WAAS shortens the interactive tail only
-by making generation-heavy requests wait far longer. Under KV pressure the tail grows by two
-orders of magnitude, and WAAS still gains nothing. Across four workloads and a public trace
-(`paper_01`), WAAS stays within ±6% of FIFO wherever the GPU clocks match.
-
-| Hypothesis | Verdict | Evidence |
+| ID | Claim | Verdict |
 |---|---|---|
-| H1: throughput plateaus and P99 TTFT knees with concurrency | Refuted, with a caveat | The P99 knee at C = 2 comes before the plateau at C = 4, but closed-loop cohorts batch their prefills, so the knee is not saturation |
-| H2: short requests see a worse tail in a mixed workload | Supported | Interactive P95 TTFT 15.3 s mixed against 2.7 s homogeneous at equal load (diff CI +10.4 to +13.6 s) |
-| H3: prefill time fits prompt length | Supported | R² 0.999 |
-| H4: shortest prompt first beats FIFO on the interactive tail at ρ ≥ 0.8 | Inconclusive | Gateway cap 16: ρ 0.8 33.3 s to 14.8 s (CI −35.6 to −4.3 s); ρ 0.95 27.1 s to 22.8 s (CI −13.1 to +1.3 s) |
-| H5: WAAS beats FIFO on interactive P95 TTFT at no throughput cost | Inconclusive | Held-out seeds, threshold server: +0.37 s at ρ 0.85, −0.49 s at ρ 0.95 (CI −4.28 to +2.13 s), throughput within 1%. `paper_01`: within ±6% of FIFO in all 5 clock-matched (workload, ρ) cells, every CI across zero |
-| H6: WAAS gain grows with KV pressure and long-context share | Inconclusive (rule written after the data) | Shrinking the KV pool from 0.5 to 0.4 and raising the long share from 25% to 40% takes interactive P95 from 5 s to 606 s and preemptions from 0 to 250 per run, but WAAS beats FIFO in only 5 of 12 cells, with no trend |
+| H1 | Throughput saturates with concurrency, and tail TTFT degrades only at or after saturation | Refuted, with a caveat |
+| H2 | Short requests see a worse tail in a mixed workload than alone | Supported |
+| H3 | At concurrency 1, TTFT is quadratic in prompt length with R² ≥ 0.95 | Supported |
+| H4 | Shortest prompt first beats FIFO on the interactive tail at ρ ≥ 0.8 | Inconclusive |
+| H5 | WAAS beats FIFO on the interactive tail at ≥ 95% of FIFO's throughput | Inconclusive |
+| H6 | WAAS's gain grows as the KV pool shrinks | Inconclusive |
 
-Key measurements behind the short answer, interactive P95 TTFT:
+### H1: saturation and the TTFT knee
 
-- **Server threshold.** At matched GPU clocks, threshold 256 cut FIFO's interactive P95 by
-  about 10 s at ρ 0.8 and 0.95. Long-context P95 rose by 8 to 12 s, and throughput held.
-- **No gateway against a capped gateway** (threshold server, ρ 0.95): 5.8 s with no gateway
-  against 51.5 s for gateway FIFO and 28.4 s for gateway SPF at in-flight cap 16, at equal
-  throughput. vLLM's own priority scheduling adds nothing over FCFS.
-- **The cap is the cost.** At ρ 0.95 a gateway cap of 32 or more never fills, so ordering has no
-  queue to act on. Cap 16 is the only cap that queues, and it alone produces the long tail.
-- **Overload** (ρ 1.2, one clock-matched seed): WAAS 23.5 s against 39.4 s for FIFO and 38.7 s
-  with no gateway, at equal throughput. Its generation-heavy P95 rose to 155 s, against 38 s
-  and 18 s.
-- **KV pressure** (ρ 0.95, H6): shrinking the KV pool to 19.5k tokens with 40% long-context
-  requests drives 250 preemptions per run and an interactive P95 above 4 minutes under every
-  setup. WAAS is below FIFO in 5 of 12 cells, above in 7.
-- **Four workloads and a trace** (`paper_01`, ρ 0.5 to 1.2, two seeds): below capacity WAAS,
-  FIFO and no gateway are within 0.5 s of each other at matched clocks. Under bursty overload
-  WAAS cuts interactive P95 from 205 s to 127 s while generation-heavy P95 rises from 188 s to
-  315 s, and no gateway beats both at 87 s and 68 s. On the bursty trace window the gateway
-  cuts every class's tail by 40% to 50% against no gateway (one seed).
-- **GPU clock confound.** The fanless Air's sustained GPU clock varies about 650 to 1240 MHz between
-  runs, which alone moves interactive P95 several-fold at high load. Comparisons above pair runs
-  back to back and report clocks.
+- **Claim.** Throughput saturates with concurrency, and tail TTFT degrades sharply only at or
+  after that point.
+- **Verdict.** Refuted, with a caveat.
+- **Evidence.** The P99 TTFT knee appears at C = 2, before throughput plateaus at C = 4.
+- **Caveat.** In a closed loop with fixed lengths, requests finish together and their
+  replacements prefill as one batch. The knee measures that batching, not saturation.
+- **Suite.** `concurrency-p128`.
 
-## Status
+### H2: head-of-line blocking
 
-- **Phase 0 (foundations):** data model, config schema, ADRs and CI are in place.
-- **Phase 1 (serving baseline):** the streaming client, token-ID prompt builder, env check and
-  smoke check are built and pass against the in-package mock backend — 100 sequential requests,
-  0 failures, 0 usage mismatches. Against real vLLM (vllm-metal on the Mac) only 20- and
-  30-request checks have run so far; the 100-request check is still to do.
-- **Phase 2 (benchmark harness):** done. `llmserve benchmark <config>` runs warm-up, N
-  repetitions, parquet output, per-rep and cross-rep summaries and full metadata against the
-  mock or vllm-metal on the Mac. Known gaps carried into Phase 3 are listed in the
-  implementation plan.
-- **Phase 3 (baseline characterization):** done. `llmserve suite` runs the resumable sweeps in
-  `configs/suites/`, and `llmserve report` builds the Baseline Performance Report (H1–H3
-  verdicts, capacity, cost model) from them. Measured capacity is 0.4 req/s for 128/128 and
-  interactive, 0.2 req/s for the mixed workload. Run order: [Phase 3 runbook](docs/runbooks/phase3.md).
-- **Phase 4 (profiling):** done. powermetrics and vLLM `/metrics` sampling, per-request phase
-  breakdowns and `llmserve trace`. Decode is 79% to 98% of end-to-end time, and in the mixed
-  workload long-context prefills stall running requests for up to 5.6 s per step.
-- **Phase 5 (scheduling baselines):** done. A gateway with an in-flight cap and FIFO, SPF, SJF
-  and Priority schedulers. Greedy orders starve generation-heavy requests at ρ 0.95.
-- **Phase 6 (WAAS):** done. Age-weighted cost order with a bypass bound
-  ([ADR-0014](docs/adr/0014-waas-design-from-phase-5.md)), output estimators, the server
-  threshold sweep, tuning (cost_weight 2, max_bypass 32) and the held-out H5 evaluation.
-- **Phase 7 (evaluation):** done. The gateway against no-gateway cross-check, the in-flight
-  cap sweep, the overload suite, the regression baseline, H6 (`kv-pressure`), the 78-point
-  `paper_01` matrix with an Azure trace replay, and `paper/figures.yaml`, from which
-  `llmserve report` builds every paper figure.
-- **Phase 8 (report and release):** done. `make reproduce` and `make reproduce-mock`, the
-  architecture, benchmarking and extending docs, published results and the paper. Plan and
-  departures: [Phase 8 runbook](docs/runbooks/phase8.md).
+- **Claim.** In a mixed workload, short interactive requests see worse tail TTFT than the same
+  requests in a homogeneous workload at equal load.
+- **Verdict.** Supported.
+- **Evidence.** Interactive P95 15.3 s mixed against 2.7 s homogeneous. 95% CI of the
+  difference +10.4 to +13.6 s.
+- **Suites.** `h2-mixed`, `h2-interactive`.
 
-Measurement platform: an M5 MacBook Air running vLLM 0.31.0 through vllm-metal, serving
-`Qwen2.5-7B-Instruct-AWQ` (ADR-0013, [runbook](docs/runbooks/mac.md)). The earlier free-T4 route
-(ADR-0011, Kaggle and Colab) is superseded and kept only as unused code.
+### H3: prefill cost
 
-See [docs/PLAN.md](docs/PLAN.md) and the detailed [implementation plan](docs/IMPLEMENTATION_PLAN.md).
+- **Claim.** At concurrency 1, TTFT ≈ a + b·p + c·p² in prompt length p, with R² ≥ 0.95.
+- **Verdict.** Supported.
+- **Evidence.** R² = 0.999. The fit is the prefill term of the cost model SJF and WAAS use.
+- **Suite.** `prompt-length`.
+
+### H4: shortest prompt first
+
+- **Claim.** In the mixed workload at ρ ≥ 0.8, shortest prompt first gives interactive requests
+  a lower P95 TTFT than FIFO.
+- **Verdict.** Inconclusive.
+- **Evidence** (gateway cap 16):
+  - ρ 0.8: 33.3 s → 14.8 s (CI −35.6 to −4.3 s)
+  - ρ 0.95: 27.1 s → 22.8 s (CI −13.1 to +1.3 s)
+- **Suite.** `matrix-mixed`.
+
+### H5: WAAS against FIFO
+
+- **Claim.** In the mixed workload at ρ ≥ 0.85, on held-out seeds, WAAS gives interactive
+  requests a lower P95 TTFT than FIFO while keeping at least 95% of FIFO's generated tok/s.
+- **Verdict.** Inconclusive.
+- **Evidence.**
+  - ρ 0.85: +0.37 s (CI −0.55 to +1.28 s)
+  - ρ 0.95: −0.49 s (CI −4.28 to +2.13 s)
+  - Throughput above 99% of FIFO's
+  - `paper_01`: within ±6% of FIFO in all 5 clock-matched cells, every CI across zero
+- **Suites.** `eval-mixed`, `paper-01`.
+
+### H6: WAAS under KV pressure
+
+- **Claim.** WAAS's interactive P95 gain over FIFO grows as the KV pool shrinks, at each
+  long-context share.
+- **Verdict.** Inconclusive. The rule was written after the data.
+- **Evidence.**
+  - Pool 0.5 → 0.4 with a 25% → 40% long-context share takes P95 from 5 s to 606 s and
+    preemptions from 0 to 250 per run.
+  - WAAS beats FIFO in 5 of 12 cells, with no trend in pool size or share.
+- **Suite.** `kv-pressure`.
+
+## Requirements
+
+**Software**
+
+- Python 3.11 or newer
+- [uv](https://docs.astral.sh/uv/) for the environment
+- macOS or Linux. Windows works through WSL.
+- LaTeX (`latexmk`) only to rebuild the paper
+
+**Hardware, by what you want to run**
+
+| Goal | Needs | Time |
+|---|---|---|
+| Check the pipeline | Any computer, no GPU, no model | ~15 min |
+| Compare schedulers on your own model | A laptop or desktop running Ollama, LM Studio, llama.cpp or MLX, with a 1B to 4B model and ~6 GB of free memory | ~15 min |
+| The comparison on the paper's engine | An NVIDIA GPU running vLLM | ~15 min |
+| Reproduce the paper | An Apple-silicon Mac (24 GB) running vllm-metal 0.31.0, on AC power | ~54 h |
 
 ## Setup
 
 ```bash
+git clone https://github.com/vedantpople4/llmservelab && cd llmservelab
 uv sync --extra dev --extra mock
-uv run pytest
-uv run ruff check . && uv run ruff format --check . && uv run mypy llmserve tests
-uv run llmserve validate $(find configs -name '*.yaml' -not -path 'configs/workloads/*')
 ```
 
-### Reproduce the paper
+Verify the install:
 
 ```bash
-make reproduce-mock   # CPU only, about 15 minutes: the whole pipeline on the mock server
-make reproduce        # the Mac: needs vLLM serving as docs/runbooks/mac.md says, about 54 hours
+uv run pytest                                          # ~590 tests, about 3 minutes
+uv run ruff check . && uv run mypy llmserve tests      # lint and types
 ```
 
-`make reproduce-mock` starts the in-package mock server, runs small copies of the paper suites
-(`experiments/mock/`) and writes the report and figures to `results/mock/report/`, under a
-development-results banner because its numbers say nothing about vLLM. `make reproduce` runs
-`experiments/paper_01.yaml` and `paper_01_trace.yaml` into `results/` and builds
-`docs/reports/`. Both resume, so rerunning skips finished points. For an unattended Mac run,
-`scripts/run_paper01.sh` starts vLLM and waits out power loss and other GPU apps; run
-`make reproduce` afterwards to build the report.
+## Running it
 
-### Phase 1 exit check (no GPU needed)
+[Run it yourself](docs/run-it-yourself.md) has full commands for every server and explains how
+to read the output.
+
+**1. No model needed.** The whole pipeline on a built-in simulated server:
 
 ```bash
-uv run python -m llmserve.mock --port 8001      # shell 1: mock OpenAI-compatible server
-uv run python scripts/smoke.py configs/dev/smoke_mock.yaml   # shell 2: 100 sequential requests
+make reproduce-mock          # report and figures in results/mock/report/
 ```
 
-Exit code 0 means every request ended `ok` (no timeout, HTTP error, connection error or usage
-mismatch). Against vLLM on the Mac, start the server per [the Mac runbook](docs/runbooks/mac.md)
-and run the same script on `configs/baseline/e01.yaml`.
+**2. Your own model.** Start a local server, then compare gateway FIFO, gateway WAAS and no
+gateway on identical requests:
 
-## Layout
+```bash
+OLLAMA_NUM_PARALLEL=4 ollama serve &                    # or LM Studio, llama.cpp, MLX, vLLM
+ollama pull qwen2.5:1.5b
+uv run llmserve try --kind ollama --endpoint http://localhost:11434/v1 --model qwen2.5:1.5b
+```
 
-Start with [architecture](docs/architecture.md) for how the pieces fit,
-[benchmarking](docs/benchmarking.md) for the methodology and what makes two numbers comparable,
-and [extending](docs/extending.md) to add a scheduler, workload or experiment.
+- Measures your machine's capacity first, then runs each setup for 3 minutes at 90% of it.
+- Prints P95 TTFT for each request type, and saves every run under `results/try/`.
+
+**3. The paper's full run** on an Apple-silicon Mac ([Mac runbook](docs/runbooks/mac.md)):
+
+```bash
+caffeinate -is scripts/run_paper01.sh     # starts vLLM; pauses on battery or other GPU apps
+make reproduce                            # builds docs/reports/ with every figure
+```
+
+**Other commands**
+
+| Command | What it does |
+|---|---|
+| `llmserve benchmark <config>` | One experiment: warm-up, repetitions, parquet and metadata |
+| `llmserve suite <suite> [--plan]` | A resumable sweep of experiments, or a list of points and their status |
+| `llmserve report` | Rebuild the report, hypothesis verdicts and every paper figure from stored runs |
+| `llmserve analyze <run>` | Summarize one run |
+| `llmserve trace <run> --request <id>` | One request's timeline |
+| `make paper` | Build `paper/main.pdf` |
+
+## How it works
+
+```
+workload (seeded) → load driver (open loop) → gateway + scheduler → vLLM → per-request records → report
+```
+
+- **Frozen workloads.** Every request is drawn before any is sent, so every setup at a seed
+  serves identical requests of exact length.
+- **Open-loop load.** Requests arrive on a schedule, as real users do, whether or not the server
+  keeps up.
+- **Gateway.** An in-process admission controller with an in-flight cap. It only controls which
+  waiting request enters vLLM next.
+- **Schedulers.** FIFO, shortest prompt first, shortest job first, strict priority and WAAS.
+  [Add your own](docs/extending.md) in about 20 lines.
+- **WAAS.** Admits the smallest `arrival time + 2 × predicted service time`. No request is
+  bypassed more than 32 times.
+- **One clock.** All timestamps come from one monotonic clock, and every run stores its config,
+  metadata and per-request parquet.
+
+Details: [architecture](docs/architecture.md).
+
+## Methodology
+
+- **Load** is stated as ρ, the offered rate over the workload's measured capacity.
+- **Steady window.** Statistics exclude a warm-up and a cool-down. A run with more than 1%
+  failed requests is invalid.
+- **Pairing.** Compared setups run back to back within each (seed, workload, ρ) block, in an
+  order that alternates between blocks.
+- **Statistics.** Bootstrap 95% CIs (10,000 resamples) on percentile differences, with at least
+  20 requests per side.
+- **Machine checks.** A run is reportable only if it ran:
+  - on vllm-metal, from a clean git tree
+  - on AC power, with at most 1 s of sleep
+  - with at most 10% thermal drift
+- **Reruns.** Runs that fail a machine check are rerun automatically.
+- **Clock matching.** Pairs whose GPU clocks differ by more than 15 MHz are flagged and not
+  read as scheduler effects.
+
+Details: [benchmarking](docs/benchmarking.md).
+
+## Data and paper
+
+- **Paper.** [`paper/main.pdf`](paper/main.pdf), with its LaTeX source in `paper/`. Its figures
+  come from [`paper/figures.yaml`](paper/figures.yaml).
+- **Run summaries.** [`results/summaries/`](results/summaries/index.csv) holds the summary,
+  config and metadata of all 375 reportable runs. Host names and home paths are redacted.
+- **Raw runs.** A 385 MB archive on the
+  [`results-2026-12-20` release](https://github.com/vedantpople4/llmservelab/releases/tag/results-2026-12-20).
+  `llmserve report` builds the full report from it alone.
+- **Findings write-ups.**
+  - [Where the time goes](docs/findings/where-the-time-goes.md): profiling, Phase 4
+  - [WAAS on a threshold server](docs/findings/waas-on-a-threshold-server.md): H5, the gateway cap, overload, H6
+  - [WAAS across workloads](docs/findings/paper-01.md): the 78-point final matrix
+
+## Project status
+
+All eight phases are complete.
+
+| Phase | Delivered |
+|---|---|
+| 0. Foundations | Data model, config schema, decision records, CI |
+| 1. Serving baseline | Streaming client, token-ID prompts, environment check, smoke test |
+| 2. Benchmark harness | `llmserve benchmark`: warm-up, repetitions, parquet, metadata |
+| 3. Baseline characterization | Resumable suites, capacity measurement, H1 to H3 |
+| 4. Profiling | powermetrics and vLLM `/metrics` sampling, phase breakdowns, `llmserve trace` |
+| 5. Scheduling baselines | Gateway with in-flight cap; FIFO, SPF, SJF, priority; H4 |
+| 6. WAAS | Scheduler, output-length estimators, tuning, held-out H5 |
+| 7. Evaluation | Cap sweep, overload, KV pressure (H6), the 78-point `paper_01` matrix with an Azure trace |
+| 8. Release | `make reproduce`, `llmserve try`, documentation, published data, the paper |
+
+One open item: the 100-request smoke check against real vLLM has run only at 20 and 30 requests.
+
+## Repository layout
 
 | Path | Contents |
 |---|---|
 | `llmserve/config` | Experiment config schema (pydantic), loader, config hash |
-| `llmserve/workload` | Request specs, length distributions, prompt builder (exact token counts) |
-| `llmserve/client` | SSE parser, streaming client (one request → `RequestRecord`), backend capabilities, API-key auth |
-| `llmserve/mock` | Mock delay model + OpenAI-compatible SSE server for laptop development (ADR-009) |
-| `llmserve/scheduler` | `Scheduler` interface plus FIFO, SPF, SJF, priority, WAAS |
-| `llmserve/metrics` | TTFT/TPOT/ITL, records, GPU (NVML), server (vLLM `/metrics`) |
-| `llmserve/runner` | Clock, env check, experiment runner: config → warm-up → run → store |
-| `llmserve/analysis` | Aggregation, statistics, hypothesis verdicts, plots, the report and the paper's figures |
-| `configs/` | Committed experiment configs and suites |
-| `experiments/` | The paper's suites (`paper_01`, its trace replay) and their CPU mock copies |
-| `paper/` | `figures.yaml`: every paper figure, the suite it comes from, its metric and plot |
-| `docker/` | vLLM compose file (pinned image, §6 flags) — GPU host only |
-| `docs/runbooks/` | [Mac](docs/runbooks/mac.md) (the measurement platform, ADR-0013); [Phase 3](docs/runbooks/phase3.md) run order; Kaggle and Colab (superseded T4 routes, ADR-0011) |
-| `scripts/` | `smoke.py` (Phase 1 exit check), `matrix_suites.py` (generates the suites), `run_paper01.sh` (the unattended Mac run), `azure_trace.py` |
-| `results/` | Raw run output (git-ignored) |
-| `docs/adr/` | Architecture decision records |
+| `llmserve/workload` | Arrival processes, length distributions, token-ID prompt builder, traces |
+| `llmserve/client` | Streaming client, SSE parser, per-backend capabilities |
+| `llmserve/gateway` | Admission controller and output-length estimators |
+| `llmserve/scheduler` | `Scheduler` interface: FIFO, SPF, SJF, priority, WAAS |
+| `llmserve/metrics` | Request records, latency metrics, GPU, server and power samplers |
+| `llmserve/runner` | Experiment and suite runners, environment check, machine checks |
+| `llmserve/analysis` | Statistics, hypothesis verdicts, figures, the report |
+| `llmserve/mock` | Simulated OpenAI-compatible server for tests and the CPU reproduction |
+| `configs/` | Experiment configs, suites, workloads, cost models, traces |
+| `experiments/` | The paper's suites and their CPU mock copies |
+| `paper/` | LaTeX source, figures, `figures.yaml`, built PDF |
+| `scripts/` | Suite generator, unattended Mac runner, trace cutter, results publisher |
+| `results/summaries/` | Committed summaries of the reportable runs (raw output is git-ignored) |
+| `docs/` | Guides, findings, runbooks, decision records |
+
+## Documentation
+
+| Document | Read it for |
+|---|---|
+| [Run it yourself](docs/run-it-yourself.md) | Running the comparison on your own machine |
+| [Architecture](docs/architecture.md) | Components, interfaces and the request path |
+| [Benchmarking](docs/benchmarking.md) | Methodology and what makes two numbers comparable |
+| [Extending](docs/extending.md) | Adding a scheduler, workload or experiment |
+| [Decision records](docs/adr/) | Why the design is the way it is (ADR-0001 to 0014) |
+| [Mac runbook](docs/runbooks/mac.md) | Installing and running vllm-metal |
+| [Implementation plan](docs/IMPLEMENTATION_PLAN.md) | The original phase-by-phase plan |
+
+## Limitations
+
+- **One machine and one model.** Transfer to datacenter GPUs is untested.
+- **Workloads.** Synthetic request classes plus two windows of one public trace (Azure LLM
+  inference 2023).
+- **Admission order only.** The gateway controls which request enters vLLM, not batch
+  composition or prefill interleaving.
+- **Output-length estimates.** WAAS was evaluated with a per-class median prior. The estimator
+  ablation was not run.
+- **Seeds.** Two seeds per matrix cell, and 5 of 12 headline cells clock-matched. The
+  mixed-bursty result is unresolved.
+- **Local servers.** Results from Ollama, LM Studio, llama.cpp and MLX are development results.
+  Those servers can't force exact output lengths.
