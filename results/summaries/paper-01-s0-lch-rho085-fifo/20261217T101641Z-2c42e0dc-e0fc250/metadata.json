@@ -1,0 +1,197 @@
+{
+  "backend_version": {
+    "source": "/version",
+    "value": "0.31.0"
+  },
+  "child_seed_keys": [
+    [
+      2000,
+      0
+    ]
+  ],
+  "clock_anchor_ns": 1797502601979387000,
+  "config_hash": "2c42e0dc529c609c9ef21f6844f6da54976209a2e33321b83cd5f9f2b8809101",
+  "description": "",
+  "env_checks": [
+    "health ok",
+    "version 0.31.0",
+    "model Qwen/Qwen2.5-7B-Instruct-AWQ",
+    "prefix cache probe clean (177 ms \u2192 176 ms)",
+    "--scheduling-policy fcfs \u00b7 --long-prefill-token-threshold 256 \u00b7 --gpu-memory-utilization 0.5",
+    "GPU check skipped (backend has no GPU metrics)",
+    "power AC Power"
+  ],
+  "experiment": "paper-01-s0-lch-rho085-fifo",
+  "finished_utc": "2026-12-17T10:41:37.071340+00:00",
+  "gateway": {
+    "enabled": true,
+    "max_in_flight": 32,
+    "output_estimator": "class_prior",
+    "output_prior": "configs/output_priors/mixed.json",
+    "scheduler": "fifo",
+    "scheduler_params": {}
+  },
+  "git_dirty": false,
+  "git_sha": "e0fc2506a9961f5add8ca3c6e967d26956c0a953",
+  "gpu": {
+    "cuda": null,
+    "driver": null,
+    "name": null,
+    "uuid": null
+  },
+  "gpu_memory_utilization": 0.5,
+  "hostname": "redacted",
+  "load": {
+    "arrival": {
+      "process": "poisson",
+      "rate": null,
+      "rho": 0.85
+    },
+    "concurrency": null,
+    "duration_s": 1200.0,
+    "mode": "open",
+    "requests": null
+  },
+  "max_model_len": null,
+  "max_num_batched_tokens": null,
+  "max_num_seqs": null,
+  "measurement": {
+    "cooldown_s": 60.0,
+    "request_timeout_s": 1800.0,
+    "warmup_requests": 20,
+    "warmup_s": 120.0,
+    "warmup_settle_timeout_s": 60.0
+  },
+  "monotonic_clock": "time.perf_counter_ns, relative to run start (ADR-0006)",
+  "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+  "power_source": {
+    "end": "AC Power",
+    "seen": [
+      "AC Power"
+    ],
+    "start": "AC Power"
+  },
+  "python_version": "3.14.0",
+  "repetitions": 1,
+  "run_id": "20261217T101641Z-2c42e0dc-e0fc250",
+  "samplers": {
+    "active": [
+      "server",
+      "power"
+    ],
+    "dcgm": "auto",
+    "errors": {},
+    "gpu_hz": 10.0,
+    "power_hz": 2.0,
+    "server_failed_scrapes": 0,
+    "server_hz": 2.0
+  },
+  "schema_version": 1,
+  "seed": 2000,
+  "server": {
+    "endpoint": "http://localhost:8000/v1",
+    "expected_version": "0.31.0",
+    "kind": "vllm-metal",
+    "long_prefill_token_threshold": 256,
+    "model": "Qwen/Qwen2.5-7B-Instruct-AWQ",
+    "model_revision": "b25037543e9394b818fdfca67ab2a00ecc7dd641",
+    "prefix_caching": false,
+    "scheduling_policy": "fcfs"
+  },
+  "sleep": {
+    "method": "delta CLOCK_MONOTONIC - delta CLOCK_UPTIME_RAW (Darwin only)",
+    "per_rep_s": [
+      0.005
+    ],
+    "total_s": 0.006
+  },
+  "started_utc": "2026-12-17T10:16:41.979391+00:00",
+  "thermal_probe": {
+    "after": {
+      "n": 16,
+      "tpot_p50_s": 0.04449067003225807,
+      "tpot_s": [
+        0.04411707393548387,
+        0.04408429838709677,
+        0.04415194758064516,
+        0.04430119893548387,
+        0.04422660348387097,
+        0.044515260741935486,
+        0.04446607932258064,
+        0.044312282258064516,
+        0.04485319487096775,
+        0.04464157929032258,
+        0.04467050941935484,
+        0.04442890725806452,
+        0.04454090187096774,
+        0.044988638451612904,
+        0.044845181451612905,
+        0.044615509387096776
+      ]
+    },
+    "before": {
+      "n": 16,
+      "tpot_p50_s": 0.044254040306451616,
+      "tpot_s": [
+        0.043978571258064515,
+        0.043997326612903224,
+        0.044076344096774196,
+        0.04425071638709678,
+        0.04424640993548387,
+        0.04418206587096774,
+        0.044227612903225806,
+        0.04425736422580645,
+        0.04423426612903226,
+        0.044623198935483874,
+        0.044460834677419354,
+        0.04476402687096774,
+        0.044727196225806454,
+        0.04462261829032258,
+        0.04437302551612903,
+        0.04442484677419355
+      ]
+    },
+    "cooldown": {
+      "attempts": 1,
+      "cool": true,
+      "limit_tpot_s": 0.058,
+      "waited_s": 55.8
+    },
+    "output_tokens": 32,
+    "prompt_tokens": 128,
+    "requests": 16,
+    "settle_s": 30.0
+  },
+  "tokenizer_revision": null,
+  "uv_lock_hash": "7a3b21d27b607e8f53e8885135898855029f87f1bd166ced047906fc0c33908f",
+  "vllm_launch_args": [
+    "~/.venv-vllm-metal/bin/python",
+    "~/.venv-vllm-metal/bin/vllm",
+    "serve",
+    "Qwen/Qwen2.5-7B-Instruct-AWQ",
+    "--revision",
+    "b25037543e9394b818fdfca67ab2a00ecc7dd641",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "8000",
+    "--max-model-len",
+    "10240",
+    "--dtype",
+    "float16",
+    "--no-enable-prefix-caching",
+    "--max-num-seqs",
+    "256",
+    "--long-prefill-token-threshold",
+    "256",
+    "--gpu-memory-utilization",
+    "0.5"
+  ],
+  "warmup": {
+    "gpu_util_pct": null,
+    "ok": 20,
+    "performed": true,
+    "requests": 20,
+    "server_idle": true
+  }
+}

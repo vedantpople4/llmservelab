@@ -1,0 +1,57 @@
+schema_version: 1
+experiment: capacity-interactive-r0p50
+description: ''
+seed: 42
+repetitions: 1
+server:
+  kind: vllm-metal
+  endpoint: http://localhost:8000/v1
+  model: Qwen/Qwen2.5-7B-Instruct-AWQ
+  model_revision: b25037543e9394b818fdfca67ab2a00ecc7dd641
+  expected_version: 0.31.0
+  prefix_caching: false
+  scheduling_policy: fcfs
+  api_key_env: null
+gateway:
+  enabled: false
+  max_in_flight: 16
+  scheduler:
+    name: fifo
+    params: {}
+  output_estimator: oracle
+load:
+  mode: open
+  concurrency: null
+  arrival:
+    rate: 0.5
+    rho: null
+    process: poisson
+  requests: null
+  duration_s: 300.0
+  capacity_rps: null
+workload:
+  classes:
+  - name: interactive
+    weight: 0.6
+    priority: high
+    slo:
+      ttft_ms: 1500.0
+      tpot_ms: 200.0
+    prompt:
+      distribution: uniform
+      min: 128
+      max: 512
+    output:
+      distribution: fixed
+      tokens: 128
+measurement:
+  warmup:
+    requests: 20
+    settle_timeout_s: 60.0
+  warmup_s: 30.0
+  cooldown_s: 15.0
+  request_timeout_s: 600.0
+  samplers:
+    gpu_hz: 10.0
+    server_hz: 2.0
+    dcgm: auto

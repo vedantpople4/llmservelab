@@ -1,0 +1,164 @@
+{
+  "backend_version": {
+    "source": "/version",
+    "value": "0.31.0"
+  },
+  "child_seed_keys": [
+    [
+      44,
+      0
+    ]
+  ],
+  "clock_anchor_ns": 1793602757453140000,
+  "config_hash": "7d3d5167e338b8175b3fedbdb8cb0c590a9a416adda5b5361cf5df4c7b9ce208",
+  "description": "",
+  "experiment": "matrix-mixed-fifo-rho050-s2",
+  "finished_utc": "2026-11-02T07:25:31.068804+00:00",
+  "gateway": {
+    "enabled": true,
+    "max_in_flight": 16,
+    "output_estimator": "oracle",
+    "scheduler": "fifo",
+    "scheduler_params": {}
+  },
+  "git_dirty": false,
+  "git_sha": "e6cdf521ff31126955dd949df676368e2a8ed994",
+  "gpu": {
+    "cuda": null,
+    "driver": null,
+    "name": null,
+    "uuid": null
+  },
+  "gpu_memory_utilization": null,
+  "hostname": "redacted",
+  "load": {
+    "arrival": {
+      "process": "poisson",
+      "rate": null,
+      "rho": 0.5
+    },
+    "concurrency": null,
+    "duration_s": 1200.0,
+    "mode": "open",
+    "requests": null
+  },
+  "max_model_len": null,
+  "max_num_batched_tokens": null,
+  "max_num_seqs": null,
+  "measurement": {
+    "cooldown_s": 60.0,
+    "request_timeout_s": 1800.0,
+    "warmup_requests": 20,
+    "warmup_s": 120.0,
+    "warmup_settle_timeout_s": 60.0
+  },
+  "monotonic_clock": "time.perf_counter_ns, relative to run start (ADR-0006)",
+  "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+  "power_source": {
+    "end": "AC Power",
+    "seen": [
+      "AC Power"
+    ],
+    "start": "AC Power"
+  },
+  "python_version": "3.14.0",
+  "repetitions": 1,
+  "run_id": "20261102T065917Z-7d3d5167-e6cdf52",
+  "samplers": {
+    "active": [
+      "server",
+      "power"
+    ],
+    "dcgm": "auto",
+    "errors": {},
+    "gpu_hz": 10.0,
+    "power_hz": 2.0,
+    "server_failed_scrapes": 0,
+    "server_hz": 2.0
+  },
+  "schema_version": 1,
+  "seed": 44,
+  "server": {
+    "endpoint": "http://localhost:8000/v1",
+    "expected_version": "0.31.0",
+    "kind": "vllm-metal",
+    "model": "Qwen/Qwen2.5-7B-Instruct-AWQ",
+    "model_revision": "b25037543e9394b818fdfca67ab2a00ecc7dd641",
+    "prefix_caching": false,
+    "scheduling_policy": "fcfs"
+  },
+  "sleep": {
+    "method": "delta CLOCK_MONOTONIC - delta CLOCK_UPTIME_RAW (Darwin only)",
+    "per_rep_s": [
+      0.006
+    ],
+    "total_s": 0.008
+  },
+  "started_utc": "2026-11-02T06:59:17.453146+00:00",
+  "thermal_probe": {
+    "after": {
+      "n": 16,
+      "tpot_p50_s": 0.0504100745967742,
+      "tpot_s": [
+        0.047351818548387097,
+        0.05192229703225807,
+        0.049792090064516126,
+        0.04974627687096774,
+        0.05010868683870968,
+        0.05079001480645161,
+        0.050549293,
+        0.05158373251612903,
+        0.05027085619354839,
+        0.04942403361290323,
+        0.04898921506451613,
+        0.04920623119354839,
+        0.051297865612903226,
+        0.05588875403225806,
+        0.06129802283870968,
+        0.057874164
+      ]
+    },
+    "before": {
+      "n": 16,
+      "tpot_p50_s": 0.05041970564516129,
+      "tpot_s": [
+        0.05110826748387097,
+        0.05048669758064516,
+        0.049572426064516124,
+        0.050331998645161295,
+        0.04885991935483871,
+        0.05113024464516129,
+        0.050352713709677414,
+        0.04768020564516129,
+        0.05190227016129032,
+        0.05689413306451613,
+        0.050981263451612906,
+        0.04956245835483871,
+        0.04990372177419355,
+        0.05124211829032258,
+        0.0497782769032258,
+        0.052748908612903225
+      ]
+    },
+    "cooldown": {
+      "attempts": 1,
+      "cool": true,
+      "limit_tpot_s": 0.058,
+      "waited_s": 59.7
+    },
+    "output_tokens": 32,
+    "prompt_tokens": 128,
+    "requests": 16,
+    "settle_s": 30.0
+  },
+  "tokenizer_revision": null,
+  "uv_lock_hash": "7a3b21d27b607e8f53e8885135898855029f87f1bd166ced047906fc0c33908f",
+  "vllm_launch_args": null,
+  "warmup": {
+    "gpu_util_pct": null,
+    "ok": 20,
+    "performed": true,
+    "requests": 20,
+    "server_idle": true
+  }
+}

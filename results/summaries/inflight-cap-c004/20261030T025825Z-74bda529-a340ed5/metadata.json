@@ -1,0 +1,164 @@
+{
+  "backend_version": {
+    "source": "/version",
+    "value": "0.31.0"
+  },
+  "child_seed_keys": [
+    [
+      42,
+      0
+    ]
+  ],
+  "clock_anchor_ns": 1793329105020333000,
+  "config_hash": "74bda52915cee33b05f7bcc1c651abab0cf49941576c6d7d8c1aa6fc07ea7412",
+  "description": "",
+  "experiment": "inflight-cap-c004",
+  "finished_utc": "2026-10-30T03:32:18.291898+00:00",
+  "gateway": {
+    "enabled": true,
+    "max_in_flight": 4,
+    "output_estimator": "oracle",
+    "scheduler": "fifo",
+    "scheduler_params": {}
+  },
+  "git_dirty": false,
+  "git_sha": "a340ed55d604f867e6408a9e42484d61c3713db7",
+  "gpu": {
+    "cuda": null,
+    "driver": null,
+    "name": null,
+    "uuid": null
+  },
+  "gpu_memory_utilization": null,
+  "hostname": "redacted",
+  "load": {
+    "arrival": {
+      "process": "poisson",
+      "rate": 0.18,
+      "rho": null
+    },
+    "concurrency": null,
+    "duration_s": 1200.0,
+    "mode": "open",
+    "requests": null
+  },
+  "max_model_len": null,
+  "max_num_batched_tokens": null,
+  "max_num_seqs": null,
+  "measurement": {
+    "cooldown_s": 60.0,
+    "request_timeout_s": 1800.0,
+    "warmup_requests": 20,
+    "warmup_s": 120.0,
+    "warmup_settle_timeout_s": 60.0
+  },
+  "monotonic_clock": "time.perf_counter_ns, relative to run start (ADR-0006)",
+  "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+  "power_source": {
+    "end": "AC Power",
+    "seen": [
+      "AC Power"
+    ],
+    "start": "AC Power"
+  },
+  "python_version": "3.14.0",
+  "repetitions": 1,
+  "run_id": "20261030T025825Z-74bda529-a340ed5",
+  "samplers": {
+    "active": [
+      "server",
+      "power"
+    ],
+    "dcgm": "auto",
+    "errors": {},
+    "gpu_hz": 10.0,
+    "power_hz": 2.0,
+    "server_failed_scrapes": 0,
+    "server_hz": 2.0
+  },
+  "schema_version": 1,
+  "seed": 42,
+  "server": {
+    "endpoint": "http://localhost:8000/v1",
+    "expected_version": "0.31.0",
+    "kind": "vllm-metal",
+    "model": "Qwen/Qwen2.5-7B-Instruct-AWQ",
+    "model_revision": "b25037543e9394b818fdfca67ab2a00ecc7dd641",
+    "prefix_caching": false,
+    "scheduling_policy": "fcfs"
+  },
+  "sleep": {
+    "method": "delta CLOCK_MONOTONIC - delta CLOCK_UPTIME_RAW (Darwin only)",
+    "per_rep_s": [
+      0.005
+    ],
+    "total_s": 0.005
+  },
+  "started_utc": "2026-10-30T02:58:25.020337+00:00",
+  "thermal_probe": {
+    "after": {
+      "n": 16,
+      "tpot_p50_s": 0.04519321438709677,
+      "tpot_s": [
+        0.044460293,
+        0.0457843064516129,
+        0.04495600135483871,
+        0.04514071370967741,
+        0.045379040322580645,
+        0.04526194622580645,
+        0.045106298387096774,
+        0.04507797177419355,
+        0.04528231451612903,
+        0.04617697041935484,
+        0.04524571506451613,
+        0.04502635619354839,
+        0.04507009409677419,
+        0.04533188845161291,
+        0.04488715322580645,
+        0.0455020564516129
+      ]
+    },
+    "before": {
+      "n": 16,
+      "tpot_p50_s": 0.044721995967741936,
+      "tpot_s": [
+        0.044747717741935485,
+        0.04428529164516129,
+        0.044977763451612904,
+        0.04473308332258065,
+        0.04458684141935484,
+        0.04465011825806452,
+        0.04452567609677419,
+        0.04497505106451613,
+        0.044768505354838714,
+        0.044830641129032255,
+        0.04516255912903226,
+        0.04465631854838709,
+        0.044609416677419356,
+        0.04464020025806452,
+        0.04482114245161291,
+        0.04471090861290322
+      ]
+    },
+    "cooldown": {
+      "attempts": 1,
+      "cool": true,
+      "limit_tpot_s": 0.058,
+      "waited_s": 56.0
+    },
+    "output_tokens": 32,
+    "prompt_tokens": 128,
+    "requests": 16,
+    "settle_s": 30.0
+  },
+  "tokenizer_revision": null,
+  "uv_lock_hash": "7a3b21d27b607e8f53e8885135898855029f87f1bd166ced047906fc0c33908f",
+  "vllm_launch_args": null,
+  "warmup": {
+    "gpu_util_pct": null,
+    "ok": 20,
+    "performed": true,
+    "requests": 20,
+    "server_idle": true
+  }
+}

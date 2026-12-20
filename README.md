@@ -16,6 +16,9 @@ comes from stored runs through `llmserve report` or `llmserve.analysis`. Write-u
 [where the time goes](docs/findings/where-the-time-goes.md) (Phase 4),
 [WAAS on a threshold server](docs/findings/waas-on-a-threshold-server.md) (Phases 6 and 7) and
 [WAAS across workloads](docs/findings/paper-01.md) (the Phase 7 `paper_01` matrix).
+The summaries, configs and redacted metadata of all 368 reportable runs are committed under
+[`results/summaries/`](results/summaries/index.csv). The raw runs are on the
+`results-2026-12-20` GitHub release, and `scripts/publish_results.py` rebuilds both.
 
 **Short answer to the research question: not on this platform.** The interactive tail in a mixed
 workload comes mostly from long prompts prefilling inside vLLM, not from the order requests are

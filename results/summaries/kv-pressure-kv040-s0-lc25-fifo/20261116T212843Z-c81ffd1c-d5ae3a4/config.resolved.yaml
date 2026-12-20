@@ -1,0 +1,94 @@
+schema_version: 1
+experiment: kv-pressure-kv040-s0-lc25-fifo
+description: ''
+seed: 1000
+repetitions: 1
+server:
+  kind: vllm-metal
+  endpoint: http://localhost:8000/v1
+  model: Qwen/Qwen2.5-7B-Instruct-AWQ
+  model_revision: b25037543e9394b818fdfca67ab2a00ecc7dd641
+  expected_version: 0.31.0
+  prefix_caching: false
+  scheduling_policy: fcfs
+  long_prefill_token_threshold: 256
+  gpu_memory_utilization: 0.4
+  api_key_env: null
+gateway:
+  enabled: true
+  max_in_flight: 32
+  scheduler:
+    name: fifo
+    params: {}
+  output_estimator: class_prior
+  output_prior: configs/output_priors/mixed.json
+load:
+  mode: open
+  concurrency: null
+  arrival:
+    rate: null
+    rho: 0.95
+    process: poisson
+  requests: null
+  duration_s: 1200.0
+  capacity_rps: 0.15
+workload:
+  classes:
+  - name: interactive
+    weight: 0.6
+    priority: high
+    slo:
+      ttft_ms: 1500.0
+      tpot_ms: 200.0
+    prompt:
+      distribution: uniform
+      min: 128
+      max: 512
+    output:
+      distribution: fixed
+      tokens: 128
+  - name: long_context
+    weight: 0.25
+    priority: medium
+    slo:
+      ttft_ms: 9000.0
+      tpot_ms: 200.0
+    prompt:
+      distribution: choice
+      values:
+      - 2048
+      - 4096
+      - 8192
+      weights:
+      - 0.5
+      - 0.3
+      - 0.2
+    output:
+      distribution: fixed
+      tokens: 128
+  - name: generation_heavy
+    weight: 0.15
+    priority: low
+    slo:
+      ttft_ms: 6000.0
+      tpot_ms: 300.0
+    prompt:
+      distribution: fixed
+      tokens: 256
+    output:
+      distribution: choice
+      values:
+      - 512
+      - 1024
+      weights: null
+measurement:
+  warmup:
+    requests: 20
+    settle_timeout_s: 60.0
+  warmup_s: 120.0
+  cooldown_s: 60.0
+  request_timeout_s: 1800.0
+  samplers:
+    gpu_hz: 10.0
+    server_hz: 2.0
+    dcgm: auto
