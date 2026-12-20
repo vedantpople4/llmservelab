@@ -84,6 +84,24 @@ Options: `--slots` to match how many requests your server runs at once (Ollama's
 run longer. Every run is saved under `results/try/` and can be inspected with
 `llmserve analyze <run directory>`.
 
+### An example
+
+Qwen3.5-4B (Q4 GGUF) on `llama-server --parallel 4`, M5 MacBook Air, battery power, 2 minutes
+per setup. The probe measured 0.62 req/s, so the comparison ran at 0.56 req/s:
+
+```
+setup   interactive  long_context  gen_heavy   tok/s  requests
+--------------------------------------------------------------
+fifo          3.15s         5.28s      3.45s    52.1        60
+waas         14.55s        21.78s     76.32s    40.2        60
+none         22.03s        23.05s     21.30s    45.2        60
+```
+
+One run per setup, 60 measured requests each, on a laptop that warmed up during the first run
+(probe TPOT 23 to 30 ms). Throughput differs by up to 30% between setups, which says the machine
+changed between runs, so read this as what the output looks like, not as a result. Run it
+twice, plugged in, before drawing conclusions.
+
 ### Reading your result
 
 - **Short chats are the line to watch.** If `interactive` is much higher under `fifo` than under
