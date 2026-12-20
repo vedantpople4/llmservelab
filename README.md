@@ -9,6 +9,25 @@ serving a 7B model through vLLM (ADR-0013)?
 **Why:** Production inference creates tradeoffs between latency, throughput, memory, and scheduling
 that model-quality work doesn't cover.
 
+## Try it on your machine
+
+```bash
+git clone https://github.com/vedantpople4/llmservelab && cd llmservelab
+uv sync --extra dev --extra mock
+make reproduce-mock                       # no model needed: the whole pipeline in ~15 min
+```
+
+With a local model, start Ollama, LM Studio, llama.cpp or MLX and compare FIFO, WAAS and no
+gateway on it in about 15 minutes:
+
+```bash
+ollama pull qwen2.5:1.5b && OLLAMA_NUM_PARALLEL=4 ollama serve      # in another terminal
+uv run llmserve try --kind ollama --endpoint http://localhost:11434/v1 --model qwen2.5:1.5b
+```
+
+[Run it yourself](docs/run-it-yourself.md) covers every server, NVIDIA GPUs with vLLM, and how
+to read the result.
+
 ## Findings so far
 
 Measured on the M5 MacBook Air with vllm-metal 0.31.0 and Qwen2.5-7B-Instruct-AWQ. Every number

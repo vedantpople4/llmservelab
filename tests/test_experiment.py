@@ -691,3 +691,14 @@ def test_gpu_memory_utilization_stays_out_of_the_hash_unless_set() -> None:
     )
     assert on.canonical()["server"]["gpu_memory_utilization"] == 0.3
     assert config_hash(on) != config_hash(off)
+
+
+def test_text_only_backends_get_the_decoded_prompt() -> None:
+    builder = PromptBuilder.default()
+    cfg = make_cfg()
+    workload = materialize(cfg, rep=0, builder=builder)
+    text_caps = capabilities("llamacpp")
+    sent = experiment.sendable(workload, text_caps, builder)
+    assert all(s.prompt_text for s in sent), "every prompt carries text"
+    assert sent[0].prompt_text == builder.text(list(workload[0].prompt_ids))
+    assert experiment.sendable(workload, capabilities("vllm-metal"), builder) == workload
