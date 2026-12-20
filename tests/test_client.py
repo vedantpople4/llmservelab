@@ -373,3 +373,28 @@ def test_priority_is_sent_only_for_a_priority_scheduling_server(send_priority: b
 
     asyncio.run(run())
     assert bodies[0].get("priority") == (2 if send_priority else None)
+
+
+def test_a_response_with_no_output_tokens_is_not_ok() -> None:
+    """llama.cpp answers an empty prompt with 200, no tokens and zero usage; that is a failed
+    request, not an instant one."""
+
+    loose = replace(CAPS, token_id_prompts=False, forced_output_length=False)
+    body = sse({"choices": [], "usage": {"prompt_tokens": 0, "completion_tokens": 0}})
+
+    async def run() -> None:
+        clock = RunClock()
+        async with transport(httpx.MockTransport(lambda r: httpx.Response(200, content=body))) as c:
+            rec = await stream_completion(
+                c,
+                spec(prompt_text="hi"),
+                clock,
+                endpoint="http://x/v1",
+                model="m",
+                t_arrival=clock(),
+                caps=loose,
+            )
+        assert rec.status is RequestStatus.LENGTH_MISMATCH
+        assert rec.error == "no output tokens"
+
+    asyncio.run(run())

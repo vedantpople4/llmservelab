@@ -239,4 +239,8 @@ def _final_status(
             RequestStatus.LENGTH_MISMATCH,
             f"output tokens: requested {spec.output_tokens}, usage {output_usage}",
         )
+    if output_usage == 0 or (output_usage is None and state.t_first_token is None):
+        # A response with no token has no TTFT; counting it as ok made an empty prompt look
+        # like an instant answer.
+        return RequestStatus.LENGTH_MISMATCH, "no output tokens"
     return RequestStatus.OK, error

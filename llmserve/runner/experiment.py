@@ -36,6 +36,7 @@ import statistics
 import sys
 import time
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
@@ -63,6 +64,7 @@ from llmserve.runner.metadata import build_metadata, git_state
 from llmserve.runner.run import drive
 from llmserve.workload.generator import materialize, save_workload
 from llmserve.workload.prompts import PromptBuilder
+from llmserve.workload.spec import RequestSpec
 
 PROBE_REQUESTS = 16  # with 4, one slow request moved the median past the drift threshold
 PROBE_PROMPT_TOKENS = 128
@@ -183,7 +185,7 @@ async def run_experiment(
                 rep_probes[-1]["after"] = await _thermal_probe(cfg, "after", **probe_args)
                 rep_before, rep_wait = await _cool_probe(cfg, **probe_args)
                 rep_probes.append({"before": rep_before, "cooldown": rep_wait})
-            workload = materialize(cfg, rep=rep, builder=builder)
+            workload = sendable(materialize(cfg, rep=rep, builder=builder), caps, builder)
             rep_path = storage.rep_dir(run_dir, rep)
             rep_path.mkdir()
             save_workload(workload, rep_path / "workload.parquet")
@@ -476,7 +478,7 @@ async def _warmup(
             )
         }
     )
-    workload = materialize(warm_cfg, rep=cfg.repetitions, builder=builder)
+    workload = sendable(materialize(warm_cfg, rep=cfg.repetitions, builder=builder), caps, builder)
     records = await drive(
         warm_cfg,
         workload,
@@ -576,7 +578,7 @@ async def _thermal_probe(
     )
     # Seed children past the warm-up's: same shapes before and after, but no shared prefixes.
     rep = cfg.repetitions + (1 if when == "before" else 2)
-    workload = materialize(probe_cfg, rep=rep, builder=builder)
+    workload = sendable(materialize(probe_cfg, rep=rep, builder=builder), caps, builder)
     records = await drive(
         probe_cfg,
         workload,
@@ -640,6 +642,17 @@ def _settle(timeout_s: float) -> float | None:
         if util is None or util <= GPU_IDLE_UTIL_PCT or time.monotonic() >= deadline:
             return util
         time.sleep(1.0)
+
+
+def sendable(
+    workload: list[RequestSpec], caps: Capabilities, builder: PromptBuilder
+) -> list[RequestSpec]:
+    """The workload as this backend can take it: unchanged for token-ID backends, and with each
+    prompt decoded to text for those that take only text (ADR-009). The saved workload keeps
+    the token IDs either way."""
+    if caps.token_id_prompts:
+        return workload
+    return [replace(spec, prompt_text=builder.text(list(spec.prompt_ids))) for spec in workload]
 
 
 def _token_counter(builder: PromptBuilder) -> Callable[[str], int]:

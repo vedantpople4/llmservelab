@@ -331,6 +331,27 @@ def main(argv: list[str] | None = None) -> None:
         metavar="PATH",
         help="a report's cost_model.json; splits TTFT into server wait and unloaded prefill",
     )
+    try_cmd = sub.add_parser(
+        "try",
+        help="compare FIFO, WAAS and no gateway on your own model server (about 15 minutes)",
+    )
+    try_cmd.add_argument(
+        "--kind",
+        required=True,
+        choices=("ollama", "lmstudio", "llamacpp", "mlx", "vllm", "vllm-metal"),
+        help="the server you started (see docs/run-it-yourself.md)",
+    )
+    try_cmd.add_argument("--endpoint", required=True, help="its OpenAI base URL, e.g. .../v1")
+    try_cmd.add_argument("--model", required=True, help="the model name the server lists")
+    try_cmd.add_argument(
+        "--slots", type=int, default=4, help="requests the server runs at once (default 4)"
+    )
+    try_cmd.add_argument(
+        "--rho", type=float, default=0.9, help="load as a share of capacity (default 0.9)"
+    )
+    try_cmd.add_argument("--minutes", type=float, default=3.0, help="minutes per setup (default 3)")
+    try_cmd.add_argument("--seed", type=int, default=42)
+    try_cmd.add_argument("-o", "--out", default="results/try", help="default results/try")
     report = sub.add_parser("report", help="build the Baseline Performance Report")
     report.add_argument("path", nargs="?", default="results", help="results root (default results)")
     report.add_argument(
@@ -385,6 +406,21 @@ def main(argv: list[str] | None = None) -> None:
     if args.command == "trace":
         raise SystemExit(
             _trace(args.path, request=args.request, rep=args.rep, cost_model=args.cost_model)
+        )
+    if args.command == "try":
+        from llmserve import tryout
+
+        raise SystemExit(
+            tryout.main(
+                kind=args.kind,
+                endpoint=args.endpoint,
+                model=args.model,
+                slots=args.slots,
+                rho=args.rho,
+                minutes=args.minutes,
+                seed=args.seed,
+                out=args.out,
+            )
         )
     if args.command == "report":
         raise SystemExit(_report(args.path, out=args.out, dev=args.dev, figures=args.figures))
