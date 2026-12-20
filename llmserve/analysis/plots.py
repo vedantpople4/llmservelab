@@ -346,24 +346,27 @@ def inflight_cap(table: pd.DataFrame, *, title: str) -> Figure:
 
 
 @_styled
-def policy_ttft_bars(table: pd.DataFrame, *, title: str) -> Figure:
-    """TTFT P95 per class, one bar per policy, one panel per ρ. `table` is
-    `policies.class_ttft`; its row order sets the policy order."""
-    rhos = sorted(table["rho"].unique())
-    fig = _figure(ncols=max(1, len(rhos)), width=4 + 3.5 * len(rhos))
+def policy_ttft_bars(
+    table: pd.DataFrame, *, title: str, by: str = "rho", stat: str = "p95"
+) -> Figure:
+    """TTFT `stat` per class, one bar per policy, one panel per value of `by` (ρ, or the
+    paper's panel: a ρ or a trace window). `table` is `policies.class_ttft`; its row order sets
+    the policy order."""
+    panels = list(dict.fromkeys(table[by]))
+    fig = _figure(ncols=max(1, len(panels)), width=4 + 3.5 * len(panels))
     policies = list(dict.fromkeys(table["policy"]))
     classes = sorted(table["workload_class"].unique())
     width = 0.8 / max(1, len(policies))
-    for ax, rho in zip(fig.axes, rhos, strict=False):
-        at = table[table["rho"] == rho]
+    for ax, panel in zip(fig.axes, panels, strict=False):
+        at = table[table[by] == panel]
         for i, policy in enumerate(policies):
             rows = at[at["policy"] == policy].set_index("workload_class")
-            heights = [rows["p95"].get(c, np.nan) for c in classes]
+            heights = [rows[stat].get(c, np.nan) for c in classes]
             x = np.arange(len(classes)) + (i - (len(policies) - 1) / 2) * width
             ax.bar(x, heights, width=width, color=PALETTE[i % len(PALETTE)], label=policy)
         ax.set_xticks(np.arange(len(classes)), classes)
-        ax.set_title(f"ρ = {rho:g}")
-        ax.set_ylabel("TTFT P95 (s)")
+        ax.set_title(_panel_title(panel))
+        ax.set_ylabel(f"TTFT {stat.upper()} (s)")
     handles, names = fig.axes[0].get_legend_handles_labels()
     if handles:
         fig.legend(handles, names, loc="outside lower center", ncols=len(policies))
@@ -393,5 +396,75 @@ def slowdown_by_decile(table: pd.DataFrame, *, title: str) -> Figure:
     handles, names = fig.axes[0].get_legend_handles_labels()
     if handles:
         fig.legend(handles, names, loc="outside lower center", ncols=len(policies))
+    fig.suptitle(title)
+    return fig
+
+
+def _panel_title(panel: object) -> str:
+    return f"ρ = {panel:g}" if isinstance(panel, float) else str(panel)
+
+
+@_styled
+def headline(table: pd.DataFrame, *, metric: str, title: str) -> Figure:
+    """WAAS minus FIFO `metric` as a percent of FIFO's, with its 95% CI, one panel per
+    workload and one point per panel value, each labeled with WAAS's throughput ratio. Below
+    zero, WAAS is faster. A hollow marker is a cell whose WAAS and FIFO runs ran at GPU clocks
+    too far apart to compare. `table` is `paper.headline_table`."""
+    workloads = list(dict.fromkeys(table["workload"]))
+    fig = _figure(ncols=len(workloads), width=2 + 2.6 * len(workloads))
+    label = metric.replace("ttft_p", "TTFT P")
+    for ax, workload in zip(fig.axes, workloads, strict=True):
+        rows = table[table["workload"] == workload].reset_index(drop=True)
+        x = np.arange(len(rows))
+        base = rows["fifo_s"].to_numpy()
+        y = 100 * rows["diff_s"].to_numpy() / base
+        lo = 100 * rows["ci_lo_s"].to_numpy() / base
+        hi = 100 * rows["ci_hi_s"].to_numpy() / base
+        ax.axhline(0, color=PALETTE[6], linewidth=0.8)
+        ax.errorbar(x, y, yerr=[y - lo, hi - y], fmt="none", ecolor=PALETTE[0], capsize=3)
+        matched = rows["matched"].to_numpy(bool)
+        ax.plot(x[matched], y[matched], "o", color=PALETTE[0], label="clocks matched")
+        ax.plot(x[~matched], y[~matched], "o", mfc="white", color=PALETTE[0], label="clocks differ")
+        for xi, yi, ratio in zip(x, hi, rows["throughput_ratio"], strict=True):
+            ax.annotate(
+                f"×{ratio:.2f}",
+                (xi, yi),
+                textcoords="offset points",
+                xytext=(0, 4),
+                ha="center",
+                fontsize=8,
+            )
+        ax.set_xticks(x, [_panel_title(p) for p in rows["panel"]])
+        ax.set_xlim(-0.5, len(rows) - 0.5)
+        ax.set_title(workload)
+    fig.axes[0].set_ylabel(f"WAAS − FIFO {label} (% of FIFO)")
+    handles, names = fig.axes[0].get_legend_handles_labels()
+    fig.legend(handles, names, loc="outside lower center", ncols=2)
+    fig.suptitle(title)
+    return fig
+
+
+@_styled
+def gain_heatmap(table: pd.DataFrame, *, metric: str, title: str) -> Figure:
+    """WAAS minus FIFO `metric` as a percent of FIFO's per (KV pool, long-context share);
+    blue is a WAAS gain. `table` is `paper.gain_table`."""
+    grid = table.pivot(index="share", columns="pool", values="gain") * 100
+    fig = _figure(width=6, height=4.5)
+    ax = fig.axes[0]
+    ax.grid(False)
+    span = float(np.nanmax(np.abs(grid.to_numpy()))) or 1.0
+    image = ax.imshow(
+        grid.to_numpy(), cmap="RdBu_r", vmin=-span, vmax=span, origin="lower", aspect="auto"
+    )
+    for (i, j), value in np.ndenumerate(grid.to_numpy()):
+        if not np.isnan(value):
+            color = "white" if abs(value) > span / 2 else "black"
+            ax.text(j, i, f"{value:+.0f}%", ha="center", va="center", fontsize=9, color=color)
+    ax.set_xticks(np.arange(grid.shape[1]), [f"{p:g}" for p in grid.columns])
+    ax.set_yticks(np.arange(grid.shape[0]), [f"{s:g}" for s in grid.index])
+    ax.set_xlabel("KV pool (--gpu-memory-utilization)")
+    ax.set_ylabel("long-context share of class weight")
+    label = metric.replace("ttft_p", "TTFT P")
+    fig.colorbar(image, ax=ax, label=f"WAAS − FIFO {label} (% of FIFO)")
     fig.suptitle(title)
     return fig

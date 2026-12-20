@@ -30,7 +30,7 @@ from typing import Any
 import pandas as pd
 from matplotlib.figure import Figure
 
-from llmserve.analysis import plots
+from llmserve.analysis import paper, plots
 from llmserve.analysis.breakdown import PHASES, class_breakdown, dispatch_cohorts
 from llmserve.analysis.capacity import Capacity, capacity_points, find_capacity
 from llmserve.analysis.hypotheses import (
@@ -209,8 +209,11 @@ class _Report:
         return self._suites[name]
 
 
-def build_report(results_root: Path, out_dir: Path, *, dev: bool = False) -> Path:
-    """Write `baseline.md`, `figures/*.png` and (when fittable) `cost_model.json` to `out_dir`."""
+def build_report(
+    results_root: Path, out_dir: Path, *, dev: bool = False, figures: Path | None = None
+) -> Path:
+    """Write `baseline.md`, `figures/*.png` and (when fittable) `cost_model.json` to `out_dir`.
+    With `figures` (`paper/figures.yaml`), also every paper figure it lists."""
     out_dir.mkdir(parents=True, exist_ok=True)
     for stale in sorted((out_dir / "figures").glob("*.png")):
         stale.unlink()
@@ -245,6 +248,7 @@ def build_report(results_root: Path, out_dir: Path, *, dev: bool = False) -> Pat
         *_threshold_section(r),
         *_tuning_section(r),
         *_output_prior_section(r),
+        *(_paper_section(r, paper.load_figures(figures)) if figures is not None else []),
     ]
     lines = ["# Baseline performance report", ""]
     if dev:
@@ -263,6 +267,22 @@ def build_report(results_root: Path, out_dir: Path, *, dev: bool = False) -> Pat
 
 
 # --- sections ---
+
+
+def _paper_section(r: _Report, specs: dict[str, paper.FigureSpec]) -> list[str]:
+    lines = ["## Paper figures", "", "Each figure is an entry of `paper/figures.yaml`.", ""]
+    for name, spec in specs.items():
+        lines += [f"### {name}", ""]
+        suite = r.suite((spec.suite,))
+        if suite is None or not suite.points:
+            lines += [r.missing((spec.suite,)), ""]
+            continue
+        figure = paper.BUILDERS[spec.plot](suite, spec, r.title(spec.title))
+        if figure is None:
+            lines += [f"`{spec.suite}` has too few requests for this figure.", ""]
+            continue
+        lines += [r.save(figure, name, [suite], spec.title), ""]
+    return lines
 
 
 def _verdict_section(verdicts: Sequence[Verdict]) -> list[str]:

@@ -46,8 +46,9 @@ class SuiteRuns:
 
 def suite_file_for(suite: str) -> str:
     """The suite YAML a missing suite would be run from (`concurrency-p128` →
-    `configs/suites/concurrency_p128.yaml`)."""
-    return f"configs/suites/{suite.replace('-', '_')}.yaml"
+    `configs/suites/concurrency_p128.yaml`, `paper-01` → `experiments/paper_01.yaml`)."""
+    folder = "experiments" if suite.startswith("paper-") else "configs/suites"
+    return f"{folder}/{suite.replace('-', '_')}.yaml"
 
 
 def load_suite_runs(root: Path, suite: str) -> SuiteRuns | None:

@@ -123,16 +123,17 @@ def matrix_requests(suite: SuiteRuns) -> pd.DataFrame:
     return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
 
 
-def class_ttft(requests: pd.DataFrame) -> pd.DataFrame:
-    """Per (ρ, policy, class): n and TTFT P50/P95/P99 in seconds."""
+def class_ttft(requests: pd.DataFrame, by: str = "rho") -> pd.DataFrame:
+    """Per (`by`, policy, class): n and TTFT P50/P95/P99 in seconds. `by` is ρ for a matrix
+    and the panel column of the paper's figures."""
     rows = []
-    for (rho, policy, cls), group in requests.groupby(["rho", "policy", "workload_class"]):
+    for (panel, policy, cls), group in requests.groupby([by, "policy", "workload_class"]):
         ttft = group["ttft_s"].dropna().to_numpy()
-        row = {"rho": rho, "policy": policy, "workload_class": cls, "n": len(ttft)}
+        row = {by: panel, "policy": policy, "workload_class": cls, "n": len(ttft)}
         for q in QUANTILES:
             row[f"p{q}"] = float(np.percentile(ttft, q)) if len(ttft) else float("nan")
         rows.append(row)
-    return _sorted(pd.DataFrame(rows))
+    return _sorted(pd.DataFrame(rows), by=by)
 
 
 def policy_summary(suite: SuiteRuns) -> pd.DataFrame:
@@ -146,7 +147,7 @@ def policy_summary(suite: SuiteRuns) -> pd.DataFrame:
         tput = [v for c in group for v in c.run.rep_metric("throughput.gen_toks_s")]
         good = [v for c in group for v in c.run.rep_metric("goodput_s")]
         waits = [measured(c.run)["queue_wait_s"].max() for c in group]
-        clocks = [m for c in group if not np.isnan(m := _gpu_mhz(c.run))]
+        clocks = [m for c in group if not np.isnan(m := gpu_mhz(c.run))]
         rows.append(
             {
                 "rho": rho,
@@ -161,7 +162,7 @@ def policy_summary(suite: SuiteRuns) -> pd.DataFrame:
     return _sorted(pd.DataFrame(rows))
 
 
-def _gpu_mhz(run: Run) -> float:
+def gpu_mhz(run: Run) -> float:
     power = profile(run).power
     return power.gpu_freq_mhz if power else float("nan")
 
@@ -185,7 +186,7 @@ def paired(suite: SuiteRuns, baseline: str, cls: str, q: float = 95.0) -> pd.Dat
                 "rho": cell.rho,
                 "seed": cell.seed,
                 "policy": cell.policy,
-                "gpu_mhz": _gpu_mhz(cell.run),
+                "gpu_mhz": gpu_mhz(cell.run),
                 "ttft": float(np.percentile(ttft, q)) if len(ttft) else float("nan"),
             }
         )
@@ -333,11 +334,11 @@ def output_prior(suite: SuiteRuns) -> dict[str, int]:
     return {str(cls): int(round(v)) for cls, v in sorted(medians.items())}
 
 
-def _sorted(frame: pd.DataFrame, *extra: str) -> pd.DataFrame:
+def _sorted(frame: pd.DataFrame, *extra: str, by: str = "rho") -> pd.DataFrame:
     if frame.empty:
         return frame
     rank = frame["policy"].map(_policy_rank)
-    keys = ["rho", "_rank", *extra, *(["workload_class"] if "workload_class" in frame else [])]
+    keys = [by, "_rank", *extra, *(["workload_class"] if "workload_class" in frame else [])]
     return frame.assign(_rank=rank).sort_values(keys).drop(columns="_rank").reset_index(drop=True)
 
 
