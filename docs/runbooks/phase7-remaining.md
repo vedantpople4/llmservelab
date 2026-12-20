@@ -32,31 +32,31 @@ within-cell check on the clock confound. The original plan's 180 runs would take
 
 ## PR 1. H6 verdict in the report
 
-- [ ] Add `h6(suite)` to `llmserve/analysis/hypotheses.py` and call it from `build_report`.
-- [ ] Rule: per (pool, share), the bootstrap CI of WAAS P95 minus FIFO P95 on interactive TTFT.
+- [x] Add `h6(suite)` to `llmserve/analysis/hypotheses.py` and call it from `build_report`.
+- [x] Rule: per (pool, share), the bootstrap CI of WAAS P95 minus FIFO P95 on interactive TTFT.
   Supported if the gain grows from pool 0.5 to 0.4 at both shares with CIs excluding zero at
   0.4. The docstring says the rule was written after `kv-pressure` ran.
-- [ ] Test with a synthetic suite where the gain grows, and one where it doesn't.
-- [ ] Evidence: `llmserve report` prints an H6 verdict on the stored `kv-pressure` runs.
+- [x] Test with a synthetic suite where the gain grows, and one where it doesn't.
+- [x] Evidence: `llmserve report` prints an H6 verdict on the stored `kv-pressure` runs.
 
 ## PR 2. Trace workload
 
 The replay arrival process exists but reads offsets only, so lengths would still come from the
 synthetic classes. A trace has to supply lengths too.
 
-- [ ] `scripts/azure_trace.py` downloads `AzureLLMInferenceTrace_conv.csv` (Azure Public
+- [x] `scripts/azure_trace.py` downloads `AzureLLMInferenceTrace_conv.csv` (Azure Public
   Dataset, 2023, CC BY 4.0) into `configs/traces/` with an attribution header. It writes two
   windows of about 250 consecutive requests each, one quiet and one bursty by per-minute
   count, as `offset_s,prompt_tokens,output_tokens`.
-- [ ] Add a `workload.trace` source in `llmserve/config/schema.py` that takes per-request lengths
+- [x] Add a `workload.trace` source in `llmserve/config/schema.py` that takes per-request lengths
   and arrival offsets from that file. Class labels come from a fixed rule (prompt ≥ 2048 tokens
   is long_context, output ≥ 256 is generation_heavy, otherwise interactive), so per-class
   metrics and the WAAS class prior still work. Prompts longer than `max_model_len` minus the
   output are dropped and counted.
-- [ ] `load.arrival.time_scale` stretches the trace to the target ρ. The conv trace runs at 5.5
+- [x] `load.arrival.time_scale` stretches the trace to the target ρ. The conv trace runs at 5.5
   req/s, so ρ 0.85 is a slow-down of about 30×.
-- [ ] Tests: the same file and seed give identical requests, and labels follow the rule.
-- [ ] Evidence: a mock-server run of each window completes, with its class counts printed.
+- [x] Tests: the same file and seed give identical requests, and labels follow the rule.
+- [x] Evidence: a mock-server run of each window completes, with its class counts printed.
 
 Trace facts, from the downloaded file: 19,366 requests over 58 minutes. Prompt tokens have
 median 1,020, P99 4,142 and max 14,050, with one request over 10,240 in total. Output tokens
@@ -84,7 +84,11 @@ measured without the threshold.
   (`experiments/paper_01_trace.yaml`).
 - [x] Runner script with the usual guards (AC power, GPU apps, server up, flags in the log).
 - [x] Evidence: `llmserve suite experiments/paper_01.yaml --plan` lists 72 points.
-- [ ] The Mac run, about 48 hours with the trace points.
+- [x] The Mac run, about 48 hours with the trace points.
+  It ran 17 to 20 December 2026 and every one of the 78 points is reportable. Two points
+  needed reruns after the thermal-drift check rejected them, and power and a false GPU-app
+  match paused it for about 20 hours. Only 5 of the 12 headline (workload, ρ) cells have
+  WAAS and FIFO runs within 15 MHz of each other; none of the mixed-bursty cells do.
 
 Choices made while writing it:
 
@@ -116,11 +120,11 @@ back.
 
 ## PR 5. Figures from `paper/figures.yaml`
 
-- [ ] `paper/figures.yaml` maps each figure id to a suite, a metric and a plot type.
+- [x] `paper/figures.yaml` maps each figure id to a suite, a metric and a plot type.
   `llmserve report` builds every figure from it.
-- [ ] Figures: the H5 headline, gain against pressure for H6 (the heatmap from Appendix B of
+- [x] Figures: the H5 headline, gain against pressure for H6 (the heatmap from Appendix B of
   the implementation plan), per-class TTFT for each `paper_01` workload, and the trace replay.
-- [ ] Evidence: deleting `docs/reports/figures/` and rerunning `llmserve report` recreates
+- [x] Evidence: deleting `docs/reports/figures/` and rerunning `llmserve report` recreates
   every file.
 
 ## Order

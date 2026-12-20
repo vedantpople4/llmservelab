@@ -561,6 +561,15 @@ H6Key = tuple[float, float]
 def h6(suite: SuiteRuns | None) -> Verdict:
     if suite is None or not suite.points:
         return _verdict("H6", "not-run", f"{H6_SUITE} has no usable runs.")
+    verdict = judge_h6(h6_samples(suite, H6_CLASS))
+    verdict.evidence["suite"] = suite.suite
+    return verdict
+
+
+def h6_samples(
+    suite: SuiteRuns, cls: str
+) -> dict[H6Key, tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]]:
+    """(WAAS, FIFO) `cls` TTFT per (pool, long-context share) that ran both, pooled over seeds."""
     pooled: dict[tuple[H6Key, str], list[npt.NDArray[np.float64]]] = {}
     for cell in cells(suite):
         name = split_policy(cell.policy)[0]
@@ -568,17 +577,14 @@ def h6(suite: SuiteRuns | None) -> Verdict:
         if name not in ("waas", "fifo") or pool is None:
             continue
         frame = measured(cell.run)
-        ttft = frame.loc[frame["workload_class"] == H6_CLASS, "ttft_s"].dropna()
+        ttft = frame.loc[frame["workload_class"] == cls, "ttft_s"].dropna()
         key = (pool, _long_share(cell.run))
         pooled.setdefault((key, name), []).append(ttft.to_numpy(np.float64))
-    samples = {
+    return {
         key: (np.concatenate(pooled[(key, "waas")]), np.concatenate(pooled[(key, "fifo")]))
         for key, name in pooled
         if name == "waas" and (key, "fifo") in pooled
     }
-    verdict = judge_h6(samples)
-    verdict.evidence["suite"] = suite.suite
-    return verdict
 
 
 def _long_share(run: Run) -> float:

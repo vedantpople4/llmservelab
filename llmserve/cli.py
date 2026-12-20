@@ -159,14 +159,18 @@ def _analyze(path: str) -> int:
     return 0
 
 
-def _report(path: str, *, out: str, dev: bool) -> int:
+def _report(path: str, *, out: str, dev: bool, figures: str) -> int:
     from llmserve.analysis.report import build_report
 
     root = Path(path)
     if not root.is_dir():
         print(f"FAIL {path}: no results directory", file=sys.stderr)
         return 2
-    print(f"ok   {build_report(root, Path(out), dev=dev)}")
+    spec = Path(figures) if figures else None
+    if spec is not None and not spec.is_file():
+        print(f"FAIL {figures}: no figures file", file=sys.stderr)
+        return 2
+    print(f"ok   {build_report(root, Path(out), dev=dev, figures=spec)}")
     return 0
 
 
@@ -337,6 +341,11 @@ def main(argv: list[str] | None = None) -> None:
         action="store_true",
         help="include non-reportable runs (non-vllm-metal, dirty, invalid, drifted) under a banner",
     )
+    report.add_argument(
+        "--figures",
+        default="paper/figures.yaml",
+        help="the paper's figure list to build too (default paper/figures.yaml; '' for none)",
+    )
     args = parser.parse_args(argv)
     if args.command == "validate":
         raise SystemExit(_validate(args.paths))
@@ -378,5 +387,5 @@ def main(argv: list[str] | None = None) -> None:
             _trace(args.path, request=args.request, rep=args.rep, cost_model=args.cost_model)
         )
     if args.command == "report":
-        raise SystemExit(_report(args.path, out=args.out, dev=args.dev))
+        raise SystemExit(_report(args.path, out=args.out, dev=args.dev, figures=args.figures))
     raise SystemExit(f"llmserve {args.command}: not implemented yet")

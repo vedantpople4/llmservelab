@@ -1,0 +1,40 @@
+# Every figure in the paper: the suite it is drawn from, the metric and the plot type
+# (llmserve/analysis/paper.py BUILDERS). `llmserve report` writes each to
+# docs/reports/figures/<id>.png and lists the runs behind it.
+figures:
+  h5-headline:
+    suite: paper-01
+    plot: headline
+    metric: ttft_p95
+    class: interactive
+    title: WAAS against FIFO, interactive TTFT P95 by workload and load
+  h6-gain-vs-pressure:
+    suite: kv-pressure
+    plot: gain_heatmap
+    metric: ttft_p95
+    class: interactive
+    title: WAAS gain on interactive TTFT P95 by KV pool and long-context share
+  ttft-interactive:
+    suite: paper-01
+    plot: class_ttft
+    workload: interactive
+    title: TTFT P95 per class and setup, interactive workload
+  ttft-long-context-heavy:
+    suite: paper-01
+    plot: class_ttft
+    workload: lch
+    title: TTFT P95 per class and setup, long-context-heavy workload
+  ttft-generation-heavy:
+    suite: paper-01
+    plot: class_ttft
+    workload: gh
+    title: TTFT P95 per class and setup, generation-heavy workload
+  ttft-mixed-bursty:
+    suite: paper-01
+    plot: class_ttft
+    workload: mixb
+    title: TTFT P95 per class and setup, mixed bursty workload
+  trace-replay:
+    suite: paper-01-trace
+    plot: class_ttft
+    title: TTFT P95 per class and setup, Azure conversation trace at ρ 0.85
