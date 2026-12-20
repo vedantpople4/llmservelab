@@ -1,0 +1,164 @@
+{
+  "backend_version": {
+    "source": "/version",
+    "value": "0.31.0"
+  },
+  "child_seed_keys": [
+    [
+      43,
+      0
+    ]
+  ],
+  "clock_anchor_ns": 1793412487467194000,
+  "config_hash": "cbcd6253f4680ce655f9a06c12c6f9f230dd5a895db7d4d694b64e1a035e956b",
+  "description": "",
+  "experiment": "matrix-mixed-spf-rho080-s1",
+  "finished_utc": "2026-10-31T02:33:08.674694+00:00",
+  "gateway": {
+    "enabled": true,
+    "max_in_flight": 16,
+    "output_estimator": "oracle",
+    "scheduler": "spf",
+    "scheduler_params": {}
+  },
+  "git_dirty": false,
+  "git_sha": "aa9bc31a9217b7ff2c14ed9d573bc508e1c820b0",
+  "gpu": {
+    "cuda": null,
+    "driver": null,
+    "name": null,
+    "uuid": null
+  },
+  "gpu_memory_utilization": null,
+  "hostname": "redacted",
+  "load": {
+    "arrival": {
+      "process": "poisson",
+      "rate": null,
+      "rho": 0.8
+    },
+    "concurrency": null,
+    "duration_s": 1200.0,
+    "mode": "open",
+    "requests": null
+  },
+  "max_model_len": null,
+  "max_num_batched_tokens": null,
+  "max_num_seqs": null,
+  "measurement": {
+    "cooldown_s": 60.0,
+    "request_timeout_s": 1800.0,
+    "warmup_requests": 20,
+    "warmup_s": 120.0,
+    "warmup_settle_timeout_s": 60.0
+  },
+  "monotonic_clock": "time.perf_counter_ns, relative to run start (ADR-0006)",
+  "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+  "power_source": {
+    "end": "AC Power",
+    "seen": [
+      "AC Power"
+    ],
+    "start": "AC Power"
+  },
+  "python_version": "3.14.0",
+  "repetitions": 1,
+  "run_id": "20261031T020807Z-cbcd6253-aa9bc31",
+  "samplers": {
+    "active": [
+      "server",
+      "power"
+    ],
+    "dcgm": "auto",
+    "errors": {},
+    "gpu_hz": 10.0,
+    "power_hz": 2.0,
+    "server_failed_scrapes": 0,
+    "server_hz": 2.0
+  },
+  "schema_version": 1,
+  "seed": 43,
+  "server": {
+    "endpoint": "http://localhost:8000/v1",
+    "expected_version": "0.31.0",
+    "kind": "vllm-metal",
+    "model": "Qwen/Qwen2.5-7B-Instruct-AWQ",
+    "model_revision": "b25037543e9394b818fdfca67ab2a00ecc7dd641",
+    "prefix_caching": false,
+    "scheduling_policy": "fcfs"
+  },
+  "sleep": {
+    "method": "delta CLOCK_MONOTONIC - delta CLOCK_UPTIME_RAW (Darwin only)",
+    "per_rep_s": [
+      0.007
+    ],
+    "total_s": 0.008
+  },
+  "started_utc": "2026-10-31T02:08:07.467197+00:00",
+  "thermal_probe": {
+    "after": {
+      "n": 16,
+      "tpot_p50_s": 0.04464455712903226,
+      "tpot_s": [
+        0.04465733870967742,
+        0.044128963709677414,
+        0.04480106316129032,
+        0.04455047848387097,
+        0.04435507661290323,
+        0.0445129435483871,
+        0.0444840564516129,
+        0.044525685483870966,
+        0.044724494612903225,
+        0.04478671774193548,
+        0.04511581451612903,
+        0.04490983467741935,
+        0.0446317755483871,
+        0.044966022870967744,
+        0.04452856587096774,
+        0.044690537612903224
+      ]
+    },
+    "before": {
+      "n": 16,
+      "tpot_p50_s": 0.04459893077419355,
+      "tpot_s": [
+        0.04436531719354839,
+        0.044344043032258064,
+        0.04482984003225806,
+        0.04461898654838709,
+        0.044318189516129036,
+        0.04475036693548387,
+        0.04453436964516129,
+        0.04481911825806452,
+        0.04468687635483871,
+        0.0444336760967742,
+        0.04474532929032258,
+        0.044830865612903226,
+        0.044578875000000004,
+        0.04456964516129032,
+        0.04484965322580645,
+        0.04449632258064516
+      ]
+    },
+    "cooldown": {
+      "attempts": 1,
+      "cool": true,
+      "limit_tpot_s": 0.058,
+      "waited_s": 56.0
+    },
+    "output_tokens": 32,
+    "prompt_tokens": 128,
+    "requests": 16,
+    "settle_s": 30.0
+  },
+  "tokenizer_revision": null,
+  "uv_lock_hash": "7a3b21d27b607e8f53e8885135898855029f87f1bd166ced047906fc0c33908f",
+  "vllm_launch_args": null,
+  "warmup": {
+    "gpu_util_pct": null,
+    "ok": 20,
+    "performed": true,
+    "requests": 20,
+    "server_idle": true
+  }
+}

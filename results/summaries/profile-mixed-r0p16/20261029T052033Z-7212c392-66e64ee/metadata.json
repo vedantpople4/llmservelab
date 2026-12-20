@@ -1,0 +1,164 @@
+{
+  "backend_version": {
+    "source": "/version",
+    "value": "0.31.0"
+  },
+  "child_seed_keys": [
+    [
+      42,
+      0
+    ]
+  ],
+  "clock_anchor_ns": 1793251233183075000,
+  "config_hash": "7212c392958943e39fc3f2e572a8487305353c25927c4fb7c9411007f0d5976c",
+  "description": "",
+  "experiment": "profile-mixed-r0p16",
+  "finished_utc": "2026-10-29T05:55:49.093467+00:00",
+  "gateway": {
+    "enabled": false,
+    "max_in_flight": 16,
+    "output_estimator": "oracle",
+    "scheduler": "fifo",
+    "scheduler_params": {}
+  },
+  "git_dirty": false,
+  "git_sha": "66e64eec40aa9fb2a442295c868493a052e30d14",
+  "gpu": {
+    "cuda": null,
+    "driver": null,
+    "name": null,
+    "uuid": null
+  },
+  "gpu_memory_utilization": null,
+  "hostname": "redacted",
+  "load": {
+    "arrival": {
+      "process": "poisson",
+      "rate": 0.16,
+      "rho": null
+    },
+    "concurrency": null,
+    "duration_s": 1800.0,
+    "mode": "open",
+    "requests": null
+  },
+  "max_model_len": null,
+  "max_num_batched_tokens": null,
+  "max_num_seqs": null,
+  "measurement": {
+    "cooldown_s": 60.0,
+    "request_timeout_s": 600.0,
+    "warmup_requests": 20,
+    "warmup_s": 120.0,
+    "warmup_settle_timeout_s": 60.0
+  },
+  "monotonic_clock": "time.perf_counter_ns, relative to run start (ADR-0006)",
+  "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+  "power_source": {
+    "end": "AC Power",
+    "seen": [
+      "AC Power"
+    ],
+    "start": "AC Power"
+  },
+  "python_version": "3.14.0",
+  "repetitions": 1,
+  "run_id": "20261029T052033Z-7212c392-66e64ee",
+  "samplers": {
+    "active": [
+      "server",
+      "power"
+    ],
+    "dcgm": "auto",
+    "errors": {},
+    "gpu_hz": 10.0,
+    "power_hz": 2.0,
+    "server_failed_scrapes": 0,
+    "server_hz": 2.0
+  },
+  "schema_version": 1,
+  "seed": 42,
+  "server": {
+    "endpoint": "http://localhost:8000/v1",
+    "expected_version": "0.31.0",
+    "kind": "vllm-metal",
+    "model": "Qwen/Qwen2.5-7B-Instruct-AWQ",
+    "model_revision": "b25037543e9394b818fdfca67ab2a00ecc7dd641",
+    "prefix_caching": false,
+    "scheduling_policy": "fcfs"
+  },
+  "sleep": {
+    "method": "delta CLOCK_MONOTONIC - delta CLOCK_UPTIME_RAW (Darwin only)",
+    "per_rep_s": [
+      0.013
+    ],
+    "total_s": 0.014
+  },
+  "started_utc": "2026-10-29T05:20:33.183083+00:00",
+  "thermal_probe": {
+    "after": {
+      "n": 16,
+      "tpot_p50_s": 0.04459659072580645,
+      "tpot_s": [
+        0.044216168,
+        0.04457210483870968,
+        0.04419235080645161,
+        0.04458342741935484,
+        0.0445488924516129,
+        0.04453157793548387,
+        0.044566008064516126,
+        0.044609754032258066,
+        0.044670427419354834,
+        0.045002866935483866,
+        0.04457092338709678,
+        0.04621904435483871,
+        0.04508974329032258,
+        0.045888064516129035,
+        0.045022216387096775,
+        0.045240444903225804
+      ]
+    },
+    "before": {
+      "n": 16,
+      "tpot_p50_s": 0.049367393822580645,
+      "tpot_s": [
+        0.048717572580645165,
+        0.04989013977419355,
+        0.05087047580645161,
+        0.04909625403225807,
+        0.04975798922580645,
+        0.04973089651612903,
+        0.049361168,
+        0.049062668,
+        0.050241826612903225,
+        0.0487190685483871,
+        0.049027051096774195,
+        0.049130079290322586,
+        0.049018293000000004,
+        0.04938749596774193,
+        0.049551900548387096,
+        0.04937361964516129
+      ]
+    },
+    "cooldown": {
+      "attempts": 1,
+      "cool": true,
+      "limit_tpot_s": 0.058,
+      "waited_s": 58.8
+    },
+    "output_tokens": 32,
+    "prompt_tokens": 128,
+    "requests": 16,
+    "settle_s": 30.0
+  },
+  "tokenizer_revision": null,
+  "uv_lock_hash": "7a3b21d27b607e8f53e8885135898855029f87f1bd166ced047906fc0c33908f",
+  "vllm_launch_args": null,
+  "warmup": {
+    "gpu_util_pct": null,
+    "ok": 20,
+    "performed": true,
+    "requests": 20,
+    "server_idle": true
+  }
+}

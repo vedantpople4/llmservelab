@@ -1,0 +1,169 @@
+{
+  "backend_version": {
+    "source": "/version",
+    "value": "0.31.0"
+  },
+  "child_seed_keys": [
+    [
+      42,
+      0
+    ]
+  ],
+  "clock_anchor_ns": 1793692391348477000,
+  "config_hash": "a843a56b8e785e9eeb5a25e939064781e3e4540cf2a7dfcb7217772d75d965cb",
+  "description": "",
+  "experiment": "waas-tuning-waas-w100-b08-s0",
+  "finished_utc": "2026-11-03T08:17:23.511815+00:00",
+  "gateway": {
+    "enabled": true,
+    "max_in_flight": 16,
+    "output_estimator": "class_prior",
+    "output_prior": "configs/output_priors/mixed.json",
+    "scheduler": "waas",
+    "scheduler_params": {
+      "cost_weight": 1.0,
+      "max_bypass": 8
+    }
+  },
+  "git_dirty": false,
+  "git_sha": "0a92ea7cc5e445987dd2c27a0ebde63dc4e8c5d3",
+  "gpu": {
+    "cuda": null,
+    "driver": null,
+    "name": null,
+    "uuid": null
+  },
+  "gpu_memory_utilization": null,
+  "hostname": "redacted",
+  "load": {
+    "arrival": {
+      "process": "poisson",
+      "rate": null,
+      "rho": 0.95
+    },
+    "concurrency": null,
+    "duration_s": 1200.0,
+    "mode": "open",
+    "requests": null
+  },
+  "max_model_len": null,
+  "max_num_batched_tokens": null,
+  "max_num_seqs": null,
+  "measurement": {
+    "cooldown_s": 60.0,
+    "request_timeout_s": 1800.0,
+    "warmup_requests": 20,
+    "warmup_s": 120.0,
+    "warmup_settle_timeout_s": 60.0
+  },
+  "monotonic_clock": "time.perf_counter_ns, relative to run start (ADR-0006)",
+  "platform": "macOS-27.0.1-arm64-arm-64bit-Mach-O",
+  "power_source": {
+    "end": "AC Power",
+    "seen": [
+      "AC Power"
+    ],
+    "start": "AC Power"
+  },
+  "python_version": "3.14.0",
+  "repetitions": 1,
+  "run_id": "20261103T075311Z-a843a56b-0a92ea7",
+  "samplers": {
+    "active": [
+      "server",
+      "power"
+    ],
+    "dcgm": "auto",
+    "errors": {},
+    "gpu_hz": 10.0,
+    "power_hz": 2.0,
+    "server_failed_scrapes": 0,
+    "server_hz": 2.0
+  },
+  "schema_version": 1,
+  "seed": 42,
+  "server": {
+    "endpoint": "http://localhost:8000/v1",
+    "expected_version": "0.31.0",
+    "kind": "vllm-metal",
+    "long_prefill_token_threshold": 256,
+    "model": "Qwen/Qwen2.5-7B-Instruct-AWQ",
+    "model_revision": "b25037543e9394b818fdfca67ab2a00ecc7dd641",
+    "prefix_caching": false,
+    "scheduling_policy": "fcfs"
+  },
+  "sleep": {
+    "method": "delta CLOCK_MONOTONIC - delta CLOCK_UPTIME_RAW (Darwin only)",
+    "per_rep_s": [
+      0.005
+    ],
+    "total_s": 0.006
+  },
+  "started_utc": "2026-11-03T07:53:11.348483+00:00",
+  "thermal_probe": {
+    "after": {
+      "n": 16,
+      "tpot_p50_s": 0.04465160685483871,
+      "tpot_s": [
+        0.04483494758064516,
+        0.04434178764516129,
+        0.04498650806451613,
+        0.044648135741935484,
+        0.044503740580645164,
+        0.04442696641935484,
+        0.044617176096774194,
+        0.04465507796774194,
+        0.044598486580645164,
+        0.04457779974193548,
+        0.044973669354838715,
+        0.044977873645161294,
+        0.04453189648387097,
+        0.04492126074193549,
+        0.044748560483870964,
+        0.045229177419354845
+      ]
+    },
+    "before": {
+      "n": 16,
+      "tpot_p50_s": 0.04455552283870967,
+      "tpot_s": [
+        0.044190037645161294,
+        0.04413308603225806,
+        0.04433273790322581,
+        0.04437329570967742,
+        0.04429435619354839,
+        0.04435211961290323,
+        0.04456576209677419,
+        0.04458125670967742,
+        0.04454528358064516,
+        0.04453855377419355,
+        0.046260927419354836,
+        0.04467942070967742,
+        0.04468189919354839,
+        0.044677048387096775,
+        0.04484178629032258,
+        0.045261836032258064
+      ]
+    },
+    "cooldown": {
+      "attempts": 1,
+      "cool": true,
+      "limit_tpot_s": 0.058,
+      "waited_s": 55.9
+    },
+    "output_tokens": 32,
+    "prompt_tokens": 128,
+    "requests": 16,
+    "settle_s": 30.0
+  },
+  "tokenizer_revision": null,
+  "uv_lock_hash": "7a3b21d27b607e8f53e8885135898855029f87f1bd166ced047906fc0c33908f",
+  "vllm_launch_args": null,
+  "warmup": {
+    "gpu_util_pct": null,
+    "ok": 20,
+    "performed": true,
+    "requests": 20,
+    "server_idle": true
+  }
+}
