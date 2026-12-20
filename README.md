@@ -13,8 +13,9 @@ that model-quality work doesn't cover.
 
 Measured on the M5 MacBook Air with vllm-metal 0.31.0 and Qwen2.5-7B-Instruct-AWQ. Every number
 comes from stored runs through `llmserve report` or `llmserve.analysis`. Write-ups:
-[where the time goes](docs/findings/where-the-time-goes.md) (Phase 4) and
-[WAAS on a threshold server](docs/findings/waas-on-a-threshold-server.md) (Phases 6 and 7).
+[where the time goes](docs/findings/where-the-time-goes.md) (Phase 4),
+[WAAS on a threshold server](docs/findings/waas-on-a-threshold-server.md) (Phases 6 and 7) and
+[WAAS across workloads](docs/findings/paper-01.md) (the Phase 7 `paper_01` matrix).
 
 **Short answer to the research question: not on this platform.** The interactive tail in a mixed
 workload comes mostly from long prompts prefilling inside vLLM, not from the order requests are
@@ -22,7 +23,8 @@ admitted. Setting vLLM's `--long-prefill-token-threshold 256` removes most of it
 server, sending requests straight to vLLM with no gateway beats every gateway ordering tried
 below capacity, including WAAS. Past capacity (ρ 1.2), WAAS shortens the interactive tail only
 by making generation-heavy requests wait far longer. Under KV pressure the tail grows by two
-orders of magnitude, and WAAS still gains nothing.
+orders of magnitude, and WAAS still gains nothing. Across four workloads and a public trace
+(`paper_01`), WAAS stays within ±6% of FIFO wherever the GPU clocks match.
 
 | Hypothesis | Verdict | Evidence |
 |---|---|---|
@@ -30,7 +32,7 @@ orders of magnitude, and WAAS still gains nothing.
 | H2: short requests see a worse tail in a mixed workload | Supported | Interactive P95 TTFT 15.3 s mixed against 2.7 s homogeneous at equal load (diff CI +10.4 to +13.6 s) |
 | H3: prefill time fits prompt length | Supported | R² 0.999 |
 | H4: shortest prompt first beats FIFO on the interactive tail at ρ ≥ 0.8 | Inconclusive | Gateway cap 16: ρ 0.8 33.3 s to 14.8 s (CI −35.6 to −4.3 s); ρ 0.95 27.1 s to 22.8 s (CI −13.1 to +1.3 s) |
-| H5: WAAS beats FIFO on interactive P95 TTFT at no throughput cost | Inconclusive | Held-out seeds, threshold server: +0.37 s at ρ 0.85, −0.49 s at ρ 0.95 (CI −4.28 to +2.13 s), throughput within 1% |
+| H5: WAAS beats FIFO on interactive P95 TTFT at no throughput cost | Inconclusive | Held-out seeds, threshold server: +0.37 s at ρ 0.85, −0.49 s at ρ 0.95 (CI −4.28 to +2.13 s), throughput within 1%. `paper_01`: within ±6% of FIFO in all 5 clock-matched (workload, ρ) cells, every CI across zero |
 | H6: WAAS gain grows with KV pressure and long-context share | Inconclusive (rule written after the data) | Shrinking the KV pool from 0.5 to 0.4 and raising the long share from 25% to 40% takes interactive P95 from 5 s to 606 s and preemptions from 0 to 250 per run, but WAAS beats FIFO in only 5 of 12 cells, with no trend |
 
 Key measurements behind the short answer, interactive P95 TTFT:
@@ -48,7 +50,12 @@ Key measurements behind the short answer, interactive P95 TTFT:
 - **KV pressure** (ρ 0.95, H6): shrinking the KV pool to 19.5k tokens with 40% long-context
   requests drives 250 preemptions per run and an interactive P95 above 4 minutes under every
   setup. WAAS is below FIFO in 5 of 12 cells, above in 7.
-- **GPU clock confound.** The fanless Air's sustained GPU clock varies about 830 to 1170 MHz between
+- **Four workloads and a trace** (`paper_01`, ρ 0.5 to 1.2, two seeds): below capacity WAAS,
+  FIFO and no gateway are within 0.5 s of each other at matched clocks. Under bursty overload
+  WAAS cuts interactive P95 from 205 s to 127 s while generation-heavy P95 rises from 188 s to
+  315 s, and no gateway beats both at 87 s and 68 s. On the bursty trace window the gateway
+  cuts every class's tail by 40% to 50% against no gateway (one seed).
+- **GPU clock confound.** The fanless Air's sustained GPU clock varies about 650 to 1240 MHz between
   runs, which alone moves interactive P95 several-fold at high load. Comparisons above pair runs
   back to back and report clocks.
 
@@ -75,9 +82,10 @@ Key measurements behind the short answer, interactive P95 TTFT:
 - **Phase 6 (WAAS):** done. Age-weighted cost order with a bypass bound
   ([ADR-0014](docs/adr/0014-waas-design-from-phase-5.md)), output estimators, the server
   threshold sweep, tuning (cost_weight 2, max_bypass 32) and the held-out H5 evaluation.
-- **Phase 7 (evaluation):** in progress. Done: the gateway against no-gateway cross-check, the
-  in-flight cap sweep, the overload suite, the regression baseline and H6 (`kv-pressure`).
-  Left: resizing the `paper_01` matrix and one public trace replay.
+- **Phase 7 (evaluation):** done. The gateway against no-gateway cross-check, the in-flight
+  cap sweep, the overload suite, the regression baseline, H6 (`kv-pressure`), the 78-point
+  `paper_01` matrix with an Azure trace replay, and `paper/figures.yaml`, from which
+  `llmserve report` builds every paper figure.
 - **Phase 8 (report and release):** not started.
 
 Measurement platform: an M5 MacBook Air running vLLM 0.31.0 through vllm-metal, serving
