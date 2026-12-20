@@ -17,10 +17,10 @@ The plan's Phase 8, resized for the Mac platform (ADR-0013). Each PR ends in a c
 
 ## PR 2. Documentation
 
-- [ ] `docs/architecture.md`: components and the interfaces between them.
-- [ ] `docs/benchmarking.md`: methodology and the repeatability assumptions, including the
+- [x] `docs/architecture.md`: components and the interfaces between them.
+- [x] `docs/benchmarking.md`: methodology and the repeatability assumptions, including the
   GPU clock confound and the machine checks a run must pass.
-- [ ] `docs/extending.md`: add a scheduler in about 20 lines.
+- [x] `docs/extending.md`: add a scheduler in about 20 lines.
 
 ## PR 3. Published results
 

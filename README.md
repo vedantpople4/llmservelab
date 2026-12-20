@@ -132,19 +132,25 @@ and run the same script on `configs/baseline/e01.yaml`.
 
 ## Layout
 
+Start with [architecture](docs/architecture.md) for how the pieces fit,
+[benchmarking](docs/benchmarking.md) for the methodology and what makes two numbers comparable,
+and [extending](docs/extending.md) to add a scheduler, workload or experiment.
+
 | Path | Contents |
 |---|---|
 | `llmserve/config` | Experiment config schema (pydantic), loader, config hash |
 | `llmserve/workload` | Request specs, length distributions, prompt builder (exact token counts) |
 | `llmserve/client` | SSE parser, streaming client (one request → `RequestRecord`), backend capabilities, API-key auth |
 | `llmserve/mock` | Mock delay model + OpenAI-compatible SSE server for laptop development (ADR-009) |
-| `llmserve/scheduler` | `Scheduler` interface plus FIFO, SJF, priority, WAAS |
+| `llmserve/scheduler` | `Scheduler` interface plus FIFO, SPF, SJF, priority, WAAS |
 | `llmserve/metrics` | TTFT/TPOT/ITL, records, GPU (NVML), server (vLLM `/metrics`) |
 | `llmserve/runner` | Clock, env check, experiment runner: config → warm-up → run → store |
-| `llmserve/analysis` | Aggregation, statistics, plots |
-| `configs/` | Committed experiment configs; every figure maps to one |
+| `llmserve/analysis` | Aggregation, statistics, hypothesis verdicts, plots, the report and the paper's figures |
+| `configs/` | Committed experiment configs and suites |
+| `experiments/` | The paper's suites (`paper_01`, its trace replay) and their CPU mock copies |
+| `paper/` | `figures.yaml`: every paper figure, the suite it comes from, its metric and plot |
 | `docker/` | vLLM compose file (pinned image, §6 flags) — GPU host only |
 | `docs/runbooks/` | [Mac](docs/runbooks/mac.md) (the measurement platform, ADR-0013); [Phase 3](docs/runbooks/phase3.md) run order; Kaggle and Colab (superseded T4 routes, ADR-0011) |
-| `scripts/` | `smoke.py` (Phase 1 exit check), `envelope.py` (back-of-envelope model) |
+| `scripts/` | `smoke.py` (Phase 1 exit check), `matrix_suites.py` (generates the suites), `run_paper01.sh` (the unattended Mac run), `azure_trace.py` |
 | `results/` | Raw run output (git-ignored) |
 | `docs/adr/` | Architecture decision records |
