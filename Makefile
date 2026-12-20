@@ -6,3 +6,12 @@ reproduce:
 
 reproduce-mock:
 	uv run python reproduce.py --mock
+
+# The paper: refresh its figures from results/ (the ids paper/figures.yaml lists), then build.
+.PHONY: paper paper-figures
+paper-figures:
+	uv run llmserve report
+	uv run python -c "import shutil; from llmserve.analysis.paper import load_figures; [shutil.copy(f'docs/reports/figures/{i}.png', 'paper/figures/') for i in load_figures()]"
+
+paper:
+	cd paper && latexmk -pdf -interaction=nonstopmode main.tex

@@ -16,3 +16,12 @@ results/*
 
 # Agent worktrees (Claude Code); never part of a run's provenance.
 .claude/worktrees/
+
+# LaTeX build products; paper/main.pdf is committed.
+paper/*.aux
+paper/*.bbl
+paper/*.blg
+paper/*.fdb_latexmk
+paper/*.fls
+paper/*.log
+paper/*.out
