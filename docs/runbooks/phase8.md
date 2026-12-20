@@ -25,9 +25,10 @@ The plan's Phase 8, resized for the Mac platform (ADR-0013). Each PR ends in a c
 ## PR 3. Published results
 
 - [x] `results/summaries/`, committed: each reportable run's `summary.json`, config and
-  metadata, plus `index.csv` mapping every (suite, point) to its run. 368 runs, 6.7 MB.
+  metadata, plus `index.csv` mapping every (suite, point) to its run. 375 runs (368 from
+  suites, plus the E01 to E07 baselines), 7 MB.
   `scripts/publish_results.py` writes them and redacts the host name and home paths.
-- [ ] Raw runs as a GitHub release asset: `results-2026-12-20`, a 362 MB archive from
+- [x] Raw runs as a GitHub release asset: `results-2026-12-20`, a 385 MB archive from
   `publish_results.py --archive`. No Zenodo DOI, by decision.
 
 ## PR 4. The paper

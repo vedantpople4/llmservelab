@@ -7,7 +7,9 @@ archive for a GitHub release (plan Phase 8 item 4).
 A run is published when a suite manifest lists it and it passes `Run.reportable`: exactly the
 runs `llmserve report` may use. Each gets its `summary.json`, `config.resolved.yaml` and
 `metadata.json` under `results/summaries/<experiment>/<run_id>/`, and `index.csv` lists every
-(suite, point, run). The archive holds the whole run directories under `results/`.
+(suite, point, run). The archive holds the whole run directories and the suites' manifests
+under `results/`, so `llmserve report` builds from it directly; a manifest's points whose runs
+are not published read as missing.
 
 Metadata is redacted on the way out, in both: the host name becomes `redacted`, and home
 directories in recorded paths become `~`. The local runs are not touched. Output is
@@ -26,12 +28,14 @@ import tarfile
 from pathlib import Path
 from typing import Any
 
-from llmserve.analysis.report import DEV_SUITES
+from llmserve.analysis.report import BASELINE, DEV_SUITES
+from llmserve.analysis.runs import latest_run
 from llmserve.analysis.suites import load_suite_runs
 
 ROOT = Path(__file__).resolve().parent.parent
 HOME = re.compile(r"/(?:Users|home)/[^/\s\"']+")
 SUMMARY_FILES = ("summary.json", "config.resolved.yaml")
+BASELINE_SUITE = "baseline"  # E01 to E07 run alone, not from a suite
 
 
 def redact(value: Any) -> Any:
@@ -50,7 +54,8 @@ def redacted_metadata(run_dir: Path) -> bytes:
 
 
 def reportable_runs(results: Path) -> list[tuple[str, str, Path]]:
-    """(suite, point label, run dir) for every reportable run a suite manifest lists."""
+    """(suite, point label, run dir) for every reportable run a suite manifest lists, plus the
+    E01 to E07 runs the report's baseline section shows, under the suite name `baseline`."""
     rows = []
     for manifest in sorted((results / "_suites").glob("*.json")):
         if manifest.stem in DEV_SUITES:
@@ -59,6 +64,10 @@ def reportable_runs(results: Path) -> list[tuple[str, str, Path]]:
         if suite is None:
             continue
         rows += [(suite.suite, p.label, p.run.path) for p in suite.points if p.run.reportable]
+    for experiment in BASELINE:
+        run = latest_run(results, experiment)
+        if run is not None and run.reportable:
+            rows.append((BASELINE_SUITE, experiment, run.path))
     return sorted(rows, key=lambda r: (r[0], r[1]))
 
 
@@ -95,6 +104,9 @@ def write_archive(rows: list[tuple[str, str, Path]], results: Path, path: Path) 
                     tar.addfile(info, io.BytesIO(data))
                 else:
                     tar.add(f, arcname=name)
+        for suite in sorted({s for s, _, _ in rows} - {BASELINE_SUITE}):
+            manifest = results / "_suites" / f"{suite}.json"
+            tar.add(manifest, arcname=f"results/_suites/{manifest.name}")
         index = io.StringIO()
         csv.writer(index, lineterminator="\n").writerows(
             [["suite", "point", "run"]]
