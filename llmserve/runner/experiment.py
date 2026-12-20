@@ -268,7 +268,7 @@ async def run_experiment(
                     "requests": PROBE_REQUESTS,
                     "prompt_tokens": PROBE_PROMPT_TOKENS,
                     "output_tokens": PROBE_OUTPUT_TOKENS,
-                    "settle_s": PROBE_SETTLE_S,
+                    "settle_s": probe_settle_s(cfg),
                     "before": probe_before,
                     "after": probe_after,
                     "cooldown": cooldown,
@@ -507,6 +507,11 @@ async def _warmup(
     }
 
 
+def probe_settle_s(cfg: ExperimentConfig) -> float:
+    """The idle pause before a probe. The mock server has no heat to wait out."""
+    return 0.0 if cfg.server.kind == "mock" else PROBE_SETTLE_S
+
+
 async def _cool_probe(
     cfg: ExperimentConfig, **probe_args: Any
 ) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -550,7 +555,7 @@ async def _thermal_probe(
     """Pause idle, then send the fixed probe batch; returns each request's TPOT and their
     median. The pause lets the tail of the previous load (warm-up or the last rep) pass, which
     takes seconds; heat that throttles a run lasts minutes and still shows."""
-    await asyncio.sleep(PROBE_SETTLE_S)
+    await asyncio.sleep(probe_settle_s(cfg))
     probe_cfg = cfg.model_copy(
         update={
             "load": Load(mode="closed", concurrency=1, requests=PROBE_REQUESTS),

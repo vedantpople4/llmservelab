@@ -607,7 +607,7 @@ def test_a_mac_that_never_cools_runs_anyway_and_says_so(
 def test_each_probe_starts_after_an_idle_pause(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(experiment, "PROBE_SETTLE_S", 0.2)
+    monkeypatch.setattr(experiment, "probe_settle_s", lambda cfg: 0.2)
     calls: list[tuple[float, float]] = []
 
     async def drive(*args: Any, **kwargs: Any) -> Any:
@@ -622,6 +622,14 @@ def test_each_probe_starts_after_an_idle_pause(
     assert probe_start - warmup_end >= 0.2
     assert after_start - last_rep_end >= 0.2
     assert json.loads((run_dir / "metadata.json").read_text())["thermal_probe"]["settle_s"] == 0.2
+
+
+def test_the_mock_server_skips_the_probe_settle() -> None:
+    cfg = make_cfg()
+    assert cfg.server.kind == "mock"
+    assert experiment.probe_settle_s(cfg) == 0.0
+    metal = cfg.model_copy(update={"server": cfg.server.model_copy(update={"kind": "vllm-metal"})})
+    assert experiment.probe_settle_s(metal) == experiment.PROBE_SETTLE_S
 
 
 def test_rep_cooldown_probes_and_gates_every_rep(

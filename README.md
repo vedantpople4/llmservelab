@@ -86,7 +86,8 @@ Key measurements behind the short answer, interactive P95 TTFT:
   cap sweep, the overload suite, the regression baseline, H6 (`kv-pressure`), the 78-point
   `paper_01` matrix with an Azure trace replay, and `paper/figures.yaml`, from which
   `llmserve report` builds every paper figure.
-- **Phase 8 (report and release):** not started.
+- **Phase 8 (report and release):** in progress. `make reproduce` and `make reproduce-mock`
+  are done. Plan: [Phase 8 runbook](docs/runbooks/phase8.md).
 
 Measurement platform: an M5 MacBook Air running vLLM 0.31.0 through vllm-metal, serving
 `Qwen2.5-7B-Instruct-AWQ` (ADR-0013, [runbook](docs/runbooks/mac.md)). The earlier free-T4 route
@@ -102,6 +103,21 @@ uv run pytest
 uv run ruff check . && uv run ruff format --check . && uv run mypy llmserve tests
 uv run llmserve validate $(find configs -name '*.yaml' -not -path 'configs/workloads/*')
 ```
+
+### Reproduce the paper
+
+```bash
+make reproduce-mock   # CPU only, about 15 minutes: the whole pipeline on the mock server
+make reproduce        # the Mac: needs vLLM serving as docs/runbooks/mac.md says, about 54 hours
+```
+
+`make reproduce-mock` starts the in-package mock server, runs small copies of the paper suites
+(`experiments/mock/`) and writes the report and figures to `results/mock/report/`, under a
+development-results banner because its numbers say nothing about vLLM. `make reproduce` runs
+`experiments/paper_01.yaml` and `paper_01_trace.yaml` into `results/` and builds
+`docs/reports/`. Both resume, so rerunning skips finished points. For an unattended Mac run,
+`scripts/run_paper01.sh` starts vLLM and waits out power loss and other GPU apps; run
+`make reproduce` afterwards to build the report.
 
 ### Phase 1 exit check (no GPU needed)
 
