@@ -33,9 +33,11 @@ The plan's Phase 8, resized for the Mac platform (ADR-0013). Each PR ends in a c
 
 ## PR 4. The paper
 
-- [ ] 8 to 12 pages in PRD §35's structure. The limitations section covers one machine, one
+- [x] 8 to 12 pages in PRD §35's structure. The limitations section covers one machine, one
   model, synthetic workloads plus one trace, the output-length estimator, the GPU clock
   confound, and the fact that only admission order is controlled, not batch composition.
+  `paper/main.tex`, 10 pages. Its figures are the seven `paper/figures.yaml` entries, copied
+  into `paper/figures/` by `make paper-figures`, and `make paper` builds `paper/main.pdf`.
 
 ## Not done, and why
 

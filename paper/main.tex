@@ -1,0 +1,433 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+\usepackage[numbers,sort]{natbib}
+\usepackage{caption}
+\captionsetup{font=small,labelfont=bf}
+\graphicspath{{figures/}}
+\newcommand{\rhoval}[1]{$\rho\,#1$}
+\newcommand{\flag}[1]{\texttt{-{}-#1}}
+
+\title{Admission Order Is Not the Lever:\\
+Workload-Aware Scheduling in Front of vLLM on a Fanless Laptop GPU}
+\author{LLMServeLab\\\small\url{https://github.com/vedantpople4/llmservelab}}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Can a workload-aware admission scheduler in front of an LLM server improve tail time to first
+token (TTFT) without costing throughput? We built LLMServeLab, an open-loop benchmarking
+harness with an in-process admission gateway, and measured it on one machine: an M5 MacBook Air
+serving Qwen2.5-7B-Instruct-AWQ through vLLM's Metal backend. We designed WAAS, a scheduler
+that orders waiting requests by arrival time plus a weighted estimate of service time, with a
+bound on how often a request can be bypassed. Across 375 reportable runs, the answer is no.
+The interactive tail in a mixed workload comes mostly from long prompts prefilling inside
+vLLM, and one server flag (\flag{long-prefill-token-threshold 256}) removes most of it. On
+that server, below capacity, the gateway's in-flight cap is what creates a queue, and no
+ordering of that queue beats sending requests straight to vLLM. In a 78-point matrix of four
+workloads, three loads and an Azure trace replay, WAAS stays within $\pm6\%$ of FIFO on
+interactive P95 TTFT wherever the paired runs had matched GPU clocks, with every 95\% CI across
+zero. Past capacity, WAAS shortens the interactive tail only by lengthening the
+generation-heavy one. A second finding concerns method. The fanless machine's sustained GPU
+clock varies from about 650 to 1240\,MHz between runs, enough to move a tail tenfold, and
+every apparent scheduler effect in our matrix traced to a clock gap. Harness, data and a
+15-minute CPU reproduction are public.
+\end{abstract}
+
+\section{Introduction}
+
+LLM serving systems schedule work at two levels. Inside the engine, continuous
+batching~\cite{orca}, paged KV memory~\cite{vllm} and chunked prefill~\cite{sarathi} decide which
+tokens run in each step. In front of the engine, a gateway can decide which waiting request is
+admitted next. The second level is attractive to build on: it needs no change to the engine,
+it survives engine upgrades, and size-aware ordering is a classic way to cut tail latency for
+short jobs behind long ones.
+
+We asked whether that second level is a lever at all. The concrete question is whether a
+workload-aware admission policy improves interactive tail TTFT compared with FIFO, under
+heterogeneous workloads, without costing throughput. We answer it on one Apple-silicon machine
+serving a 7B model through upstream vLLM, a platform chosen because it was available and
+reproducible, not because it resembles a datacenter.
+
+Our contributions are:
+\begin{itemize}
+\item \textbf{A measurement harness} (Section~\ref{sec:design}) with frozen, seeded workloads,
+open-loop arrivals, an in-process admission gateway, machine checks that reject runs on a
+drifting, sleeping or battery-powered machine, and a report that rebuilds every number from
+stored runs.
+\item \textbf{WAAS} (Section~\ref{sec:waas}), an admission order designed from measured
+head-of-line blocking, with a bypass bound against starvation and pluggable output-length
+estimators.
+\item \textbf{A negative result with its mechanism} (Section~\ref{sec:results}). Below capacity
+there is no queue for an order to act on unless the gateway creates one, and the queue it
+creates is the tail. Past capacity, ordering moves the tail between classes rather than
+shrinking it.
+\item \textbf{A methodological warning} (Section~\ref{sec:clock}). On a fanless machine, the
+GPU clock between runs is a larger effect than the scheduler, and paired designs must report
+and match it.
+\end{itemize}
+
+\section{Background}
+
+\paragraph{Prefill and decode.} A request's prompt is processed in one compute-bound
+\emph{prefill}, which produces the first token, then one memory-bound \emph{decode} step per
+output token. TTFT is dominated by prefill and by waiting. Time per output token (TPOT) is
+dominated by how many sequences share each decode step.
+
+\paragraph{Continuous batching and chunked prefill.} vLLM admits new requests into a running
+batch at step boundaries~\cite{orca,vllm}. Chunked prefill caps the tokens a step processes, so
+a long prompt is split across steps and shares them with running decodes~\cite{sarathi}. A long
+prefill still slows every step it occupies. vLLM's \flag{long-prefill-token-threshold}
+limits how many tokens one prompt may claim per step, so short prompts can prefill alongside a
+long one instead of behind it.
+
+\paragraph{Where a gateway acts.} A gateway in front of the engine controls only the order in
+which requests enter. Once admitted, a request's batching, chunking and preemption are the
+engine's. An admission order can therefore matter only when requests actually wait in the
+gateway, which requires an in-flight cap that the load exceeds.
+
+\section{System Design}
+\label{sec:design}
+
+\subsection{Admission control as the research surface}
+
+We considered three places to schedule. (A) A gateway with a queue and an in-flight cap controls
+which request enters vLLM next, independently of the engine version. (B) vLLM's built-in
+\flag{scheduling-policy priority} reorders vLLM's own waiting queue by a per-request
+priority. (C) Patching vLLM's scheduler controls batch composition but ties the work to one
+engine version. We chose A as the research surface and B as a cross-check (ADR-0001). C is out
+of scope, and Section~\ref{sec:discussion} argues it is where the lever is.
+
+The gateway runs inside the benchmark process (ADR-0002) as an asyncio admission controller.
+It wakes on enqueue, on completion and on a 5\,ms timer, and admits through the configured
+scheduler while fewer than \texttt{max\_in\_flight} requests are in flight. Every request record
+carries the decision's context: scheduler, score, queue depth, in-flight count and bypass
+count. With the gateway disabled, the load driver sends requests straight to the server
+through the same client and clock.
+
+\subsection{The harness}
+
+\paragraph{Frozen workloads.} Each repetition's requests are drawn in full before any is sent,
+from separate seeded streams for arrivals, classes, prompt lengths, output lengths and prompt
+content (ADR-0004). Prompts are token IDs and output lengths are forced, so every setup at a
+seed serves identical requests of exactly the requested length (ADR-0005). A trace replay takes
+arrivals and lengths from a file.
+
+\paragraph{Open-loop load.} The driver fires each request at its scheduled time without
+waiting for earlier ones (ADR-0003), so arrivals, not the server, set the pace. Closed-loop load
+proved misleading: with fixed lengths, requests finish together, their replacements arrive
+together, and vLLM prefills each cohort as one batch. At concurrency 16, TTFT was 4.1\,s for a
+0.33\,s prefill with vLLM's waiting queue empty, an artifact of load shape, not queueing.
+
+\paragraph{One clock and stored runs.} All timestamps come from one monotonic clock for the
+whole process (ADR-0006). A run directory holds the resolved config, metadata (server version
+and launch flags, git commit, thermal probes, power source, sleep time), per-request Parquet,
+and server and power samples. Analysis reads only stored runs.
+
+\subsection{Schedulers}
+\label{sec:waas}
+
+Every scheduler implements one call: given the waiting requests and the system state, return
+the request to admit next. FIFO, shortest prompt first (SPF), shortest predicted job first
+(SJF) and strict class priority rank each request by a key fixed at enqueue, which keeps a
+decision under 100\,\textmu s at a queue depth of 1{,}000.
+
+\paragraph{WAAS.} The Workload-Aware Adaptive Scheduler (ADR-0014) admits the request with the
+smallest
+\begin{equation}
+  k(r) = a_r + w \cdot \hat{S}(r), \qquad
+  \hat{S}(r) = P(p_r) + (\hat{o}_r - 1)\, D(b),
+\end{equation}
+where $a_r$ is the arrival time, $p_r$ the prompt length, $\hat{o}_r$ the estimated output
+length, $P$ the fitted unloaded prefill time, and $D(b)$ the fitted decode step time at batch
+$b = 16$. A request that waits $w$ seconds longer is worth one second less of predicted
+service. $w = 0$ is FIFO, and a large $w$ approaches SJF. To bound starvation, each waiting
+request counts how often a later arrival is admitted ahead of it. Once the oldest waiting
+request reaches \texttt{max\_bypass} it is admitted next. The oldest request always has the
+largest count, so this bounds every request. Tuning on held-out-from-evaluation seeds chose
+$w = 2$ and \texttt{max\_bypass} $= 32$.
+
+\paragraph{Output-length estimates.} The scheduler never sees the true output length. It sees
+an estimate fixed at enqueue: the true length (\emph{oracle}, an upper bound), none, the
+per-class median of earlier runs (\emph{class prior}, used in every evaluation), or an
+online per-class average.
+
+\section{Methodology}
+\label{sec:method}
+
+\paragraph{Platform.} An M5 MacBook Air (fanless, 24\,GB) running vLLM 0.31.0 through
+vllm-metal, serving Qwen2.5-7B-Instruct-AWQ~\cite{qwen25} at a pinned revision, with prefix
+caching off (ADR-0013). Evaluation runs use \flag{long-prefill-token-threshold 256} and
+\flag{gpu-memory-utilization 0.5}, a 52{,}784-token KV cache.
+
+\paragraph{Workloads.} Three request classes: \emph{interactive} (128 to 512 prompt tokens,
+128 output), \emph{long\_context} (2{,}048, 4{,}096 or 8{,}192 prompt tokens, 128 output) and
+\emph{generation\_heavy} (256 prompt tokens, 512 or 1{,}024 output). The mixed workload weights
+them 0.60/0.25/0.15. The final matrix adds an interactive-only workload, a long-context-heavy
+mix (0.35/0.50/0.15), a generation-heavy mix (0.35/0.15/0.50), the mixed workload under bursty
+arrivals (four cycles of 240\,s at half the mean rate and 60\,s at three times it), and the
+steadiest and burstiest 150-request windows of the Azure LLM inference trace
+2023 (conversation)~\cite{splitwise}.
+
+\paragraph{Load and capacity.} Load is stated as $\rho$, the offered rate over the workload's
+measured capacity. A rate is sustained when the completion ratio is at least 0.95 and the median
+slowdown of the last third of the steady window is at most twice the first third's. Measured
+capacities are 0.4\,req/s (interactive) and 0.1 (long-context-heavy, generation-heavy,
+trace). The mixed workloads use 0.15\,req/s, the estimate made before the threshold server.
+Statistics use requests arriving in the steady window, which trims a warm-up and a cool-down
+(120\,s and 60\,s in the final matrix). A run with more than 1\% failed requests is invalid.
+
+\paragraph{Pairing and statistics.} Setups being compared run back to back within a
+(seed, workload, $\rho$) block, in an order that alternates between blocks. Percentile
+differences get a bootstrap 95\% CI (10{,}000 resamples) over requests pooled across seeds, and a
+comparison needs at least 20 requests per side. Hypothesis rules were fixed before the runs they
+judge, except H6's, which we note.
+
+\paragraph{Reportability.} A run enters a report only if it ran on vllm-metal from a clean git
+tree, has a valid summary, slept at most 1\,s, ran on AC power throughout, and its thermal
+probe (a fixed batch of 16 short requests before and after) drifted by at most 10\%. A run
+failing a machine check is rerun. 375 runs pass.
+
+\section{Results}
+\label{sec:results}
+
+Table~\ref{tab:hyp} summarizes the six pre-stated hypotheses. The sections that follow give the
+evidence, in the order the project found it.
+
+\begin{table}[t]
+\centering\small
+\caption{Hypotheses and verdicts. TTFT is the interactive class's P95 unless stated.}
+\label{tab:hyp}
+\begin{tabular}{p{0.38\linewidth}p{0.14\linewidth}p{0.38\linewidth}}
+\toprule
+Hypothesis & Verdict & Evidence \\
+\midrule
+H1: throughput plateaus and P99 TTFT knees with concurrency & Refuted, caveat & Knee at $C=2$ before the plateau at $C=4$, but closed-loop cohorts batch prefills, so the knee is not saturation \\
+H2: short requests see a worse tail in a mixed workload & Supported & 15.3\,s mixed vs 2.7\,s homogeneous at equal load (CI of difference $+10.4$ to $+13.6$\,s) \\
+H3: prefill time fits prompt length & Supported & $R^2 = 0.999$ \\
+H4: SPF beats FIFO at $\rho \ge 0.8$ & Inconclusive & \rhoval{0.8}: 33.3 to 14.8\,s (CI $-35.6$ to $-4.3$); \rhoval{0.95}: 27.1 to 22.8\,s (CI $-13.1$ to $+1.3$) \\
+H5: WAAS beats FIFO at no throughput cost & Inconclusive & Held-out seeds: $+0.37$\,s at \rhoval{0.85}, $-0.49$\,s at \rhoval{0.95} (CI $-4.28$ to $+2.13$); throughput within 1\% \\
+H6: WAAS gain grows with KV pressure & Inconclusive (rule post hoc) & WAAS below FIFO in 5 of 12 cells, no trend \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Where the time goes}
+
+Decode is 79\% to 98\% of mean end-to-end time for every class, so TTFT is the part an admission
+order can move. In the mixed workload the KV cache fills, requests wait in vLLM's queue
+(1.36\,s mean), and a long-context prefill stalls every running request at once, for up to
+5.6\,s in one step. That stall is the head-of-line blocking H2 measures: the same interactive
+requests have a P95 TTFT of 15.3\,s in the mixed workload against 2.7\,s alone.
+
+\subsection{The server threshold removes most of the tail}
+
+Since the blocking happens inside vLLM's steps, we tried the engine's own knob first. On
+clock-matched pairs, \flag{long-prefill-token-threshold 256} cut gateway-FIFO interactive
+P95 by about 10\,s at \rhoval{0.8} and \rhoval{0.95}. Long-context P95 rose by 8 to 12\,s, the
+expected trade, and generated throughput did not fall. Every later experiment uses this server.
+
+\subsection{On a threshold server, the cap is the cost}
+
+Table~\ref{tab:xcheck} compares the gateway with an in-flight cap of 16 against sending requests
+straight to vLLM. Without the gateway nothing waits in front of vLLM, and interactive P95 at
+\rhoval{0.95} is 5.8\,s with or without vLLM's priority policy. With the cap, FIFO's requests
+queued for up to 96\,s at the gateway. SPF shortens that queue's interactive tail, but only
+back toward what removing the queue gives. A cap sweep at \rhoval{0.95} shows why: at caps of
+32 and above no request ever waited at the gateway, and only cap 16 produced a long tail
+(37.1\,s against 5.3 to 5.4\,s at matched clocks). Below capacity, vLLM never holds more than
+32 of these requests at once. A cap that leaves room has nothing to order, and a cap that
+doesn't creates the tail.
+
+\begin{table}[t]
+\centering\small
+\caption{Gateway (in-flight cap 16, FCFS server) against no gateway, threshold-256 server, P95
+TTFT pooled over three seeds, mixed workload.}
+\label{tab:xcheck}
+\begin{tabular}{llrrrr}
+\toprule
+$\rho$ & Setup & Interactive & Gen.-heavy & Long-context & Gen.\ tok/s \\
+\midrule
+0.85 & Gateway FIFO & 15.6\,s & 4.6\,s & 38.7\,s & 26.5 \\
+0.85 & Gateway SPF & 6.7\,s & 4.0\,s & 39.7\,s & 27.0 \\
+0.85 & No gateway, vLLM priority & 5.1\,s & 3.9\,s & 36.6\,s & 27.0 \\
+0.85 & No gateway, FCFS & 4.7\,s & 4.4\,s & 34.1\,s & 25.7 \\
+\midrule
+0.95 & Gateway FIFO & 51.5\,s & 49.8\,s & 67.6\,s & 28.4 \\
+0.95 & Gateway SPF & 28.4\,s & 10.5\,s & 69.9\,s & 29.0 \\
+0.95 & No gateway, vLLM priority & 5.8\,s & 4.9\,s & 40.9\,s & 29.7 \\
+0.95 & No gateway, FCFS & 5.8\,s & 4.6\,s & 35.5\,s & 28.6 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{WAAS on held-out seeds (H5)}
+
+On five held-out seeds, mixed workload, cap 16, WAAS ($w = 2$) against FIFO gave an interactive
+P95 of 4.93 against 4.56\,s at \rhoval{0.85} ($+0.37$\,s, CI $-0.55$ to $+1.28$) and 7.73
+against 8.22\,s at \rhoval{0.95} ($-0.49$\,s, CI $-4.28$ to $+2.13$), with throughput above 99\%
+of FIFO's. No CI excludes zero, and the \rhoval{0.95} interval does not exclude a 10\% gain,
+so H5 is inconclusive. WAAS helped on the two seeds where FIFO's tail reached 12\,s and was flat
+where it stayed near 5\,s. The threshold had already removed most of the queueing WAAS was
+designed to reorder.
+
+\subsection{Across workloads: the \texttt{paper\_01} matrix}
+
+The final matrix compares gateway FIFO, gateway WAAS (both at cap 32) and no gateway on four
+workloads at \rhoval{0.5}, 0.85 and 1.2, with two held-out seeds, 72 runs, plus six trace
+replay runs. Figure~\ref{fig:headline} shows WAAS's change in interactive P95 against FIFO.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{h5-headline.png}
+\caption{WAAS minus FIFO interactive P95 TTFT as a percent of FIFO, pooled over two seeds, with
+bootstrap 95\% CIs and WAAS's throughput ratio above each point. Hollow markers are cells
+where a seed's WAAS and FIFO runs differ by more than 15\,MHz of GPU clock. gh is
+generation-heavy, lch long-context-heavy, mixb mixed bursty.}
+\label{fig:headline}
+\end{figure}
+
+In the five cells where both seeds' WAAS and FIFO runs had clocks within 15\,MHz, WAAS is within
+$\pm6\%$ of FIFO, every CI crosses zero, and throughput is identical. The three cells whose CIs
+exclude zero are all hollow. Each traces to one seed whose FIFO or WAAS run ran slow, by 61 to
+146\,MHz. In long-context-heavy at \rhoval{1.2}, for example, seed 2001's FIFO run ran at
+981\,MHz against 1071 for WAAS and reached 117\,s, while the matched seed had FIFO at 11.8\,s
+and WAAS at 13.1\,s. Below capacity, all three setups are within 0.5\,s of each other on
+interactive P95 wherever clocks match.
+
+\paragraph{Overload trades classes.} Under bursty overload (mixed bursty, \rhoval{1.2}, the
+seed whose clocks were within 32\,MHz), WAAS cut interactive P95 from 205\,s to 127\,s against
+FIFO, while generation-heavy P95 rose from 188\,s to 315\,s. No gateway beat both, at 87\,s and
+68\,s (Figure~\ref{fig:mixb}). An earlier overload suite showed the same trade: 23.5 against
+39.4\,s interactive, at the price of 155 against 38\,s generation-heavy. \texttt{max\_bypass}
+bounds how often a request is passed over, not how long it waits, and past capacity 32 bypasses
+add up to minutes.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.75\linewidth]{ttft-mixed-bursty.png}
+\caption{P95 TTFT per class and setup, mixed bursty workload, \rhoval{0.5} to 1.2, pooled over
+two seeds.}
+\label{fig:mixb}
+\end{figure}
+
+\paragraph{Trace replay.} On the Azure conversation trace at \rhoval{0.85}
+(Figure~\ref{fig:trace}), WAAS and FIFO are within 0.3\,s on interactive P95 in both windows.
+In the bursty window, the gateway with either ordering cut every class's tail by 40\% to 50\%
+against no gateway and kept 30\% more throughput, though the no-gateway run had the faster
+clock. With one seed this is a lead, not a result.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.85\linewidth]{trace-replay.png}
+\caption{P95 TTFT per class and setup on the steadiest and burstiest 150-request windows of the
+Azure LLM inference trace 2023 (conversation), replayed at \rhoval{0.85}, one seed.}
+\label{fig:trace}
+\end{figure}
+
+\subsection{KV pressure (H6)}
+
+Shrinking the KV pool to 19.5k tokens with 40\% long-context requests drove 250 preemptions per
+run and interactive P95 above four minutes under every setup. WAAS gained nothing that grows with
+pressure (Figure~\ref{fig:h6}): it is below FIFO in 5 of 12 (pool, share, seed) cells and above
+in 7. H6's rule was written after the runs, so its verdict is weaker than H5's.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.55\linewidth]{h6-gain-vs-pressure.png}
+\caption{WAAS minus FIFO interactive P95 TTFT as a percent of FIFO, by KV pool and long-context
+share, pooled over two seeds. Blue would be a WAAS gain.}
+\label{fig:h6}
+\end{figure}
+
+\subsection{The GPU clock confound}
+\label{sec:clock}
+
+The M5 Air has no fan. Its sustained GPU clock ranged from 649 to 1237\,MHz across the
+\texttt{paper\_01} runs, and macOS offers no way to pin it. Within a back-to-back block the clock
+usually stays within 15\,MHz, but 7 of the 12 headline cells have a seed where it does not. Near
+capacity the effect compounds: a 90\,MHz drop lowers service rate enough to push effective load
+well past capacity, which turned a 12\,s tail into a 117\,s one. Our thermal probe compares a
+run with itself, so it catches heating within a run but not two runs that each held steady at
+different clocks. Earlier unpaired suites, which compared runs hours apart, were confounded by
+this and are not used for any verdict. We report each run's mean GPU clock next to its latency
+and treat a mismatched cell as unresolved.
+
+\section{Discussion}
+\label{sec:discussion}
+
+The result follows from where queueing happens. With chunked prefill and a long-prefill
+threshold, vLLM batches every arrival it can hold, and below capacity it can hold all of them.
+An admission gateway then has an empty queue unless its cap is set below what vLLM would hold,
+and in that case the gateway's own queue becomes the tail. Ordering can only shorten a tail the
+cap created. Past capacity a queue is unavoidable, but then an order chooses which class waits,
+not how much waiting there is. WAAS chose interactive requests, as designed, and
+generation-heavy requests paid.
+
+The levers we did find are inside the engine: the long-prefill threshold, and under KV pressure,
+whatever prevents preemption cascades. One seed hinted that a plain cap sometimes limited
+preemption (32 against 62 preemptions, 28.6 against 48.6\,s), which suggests a KV-aware
+admission gate as the one gateway design worth testing next. Two others are an aging bound in
+seconds rather than bypasses, and WAAS on a server without the threshold, which would show
+whether ordering alone can recover the tail the threshold removes.
+
+\section{Limitations}
+
+\begin{itemize}
+\item \textbf{One machine and one model.} Every number is from one fanless M5 MacBook Air serving
+a 4-bit 7B model through vllm-metal. Transfer to datacenter GPUs, where clocks are stable and
+batches larger, is untested.
+\item \textbf{Workloads.} Synthetic classes plus two windows of one public trace. The trace's
+$\rho$ is approximate because its mix differs from the synthetic classes.
+\item \textbf{Output-length estimates.} WAAS was tuned and evaluated only with a per-class
+median prior, not a learned predictor. The oracle, online and no-estimate ablation was not run,
+so how much a better estimate would help is unmeasured.
+\item \textbf{Admission order only.} We control which request enters, not batch composition or
+prefill interleaving, which is where the lever appears to be.
+\item \textbf{Clock confound and seeds.} Two seeds per matrix cell, and only 5 of 12 headline
+cells clock-matched. None of the mixed-bursty cells is matched, so its result is unresolved.
+\item \textbf{Post-hoc rules.} H6's rule and the capacity rule's slowdown form were written or
+amended after seeing data. Both changes are recorded with their reasons.
+\end{itemize}
+
+\section{Related Work}
+
+Orca~\cite{orca} introduced iteration-level scheduling, and vLLM~\cite{vllm} paged KV memory
+with preemption. Sarathi-Serve~\cite{sarathi} bounds prefill interference with chunked prefill
+and stall-free batching, the mechanism behind the threshold that removed most of our tail.
+DistServe~\cite{distserve} and Splitwise~\cite{splitwise} separate prefill and decode onto
+different resources to meet TTFT and TPOT objectives. FastServe~\cite{fastserve} schedules
+preemptively by job size inside the engine, the closest relative of WAAS. Our result is
+consistent with these systems placing their scheduling inside the engine. From outside it, on
+one GPU, admission order had little left to fix.
+
+\section{Conclusion}
+
+On this platform, a workload-aware admission order in front of vLLM does not improve interactive
+tail TTFT at equal throughput. The engine's prefill threshold removes most of the head-of-line
+blocking. Below capacity, a gateway helps only if it doesn't queue. Past capacity it can only
+move the tail between classes. Measuring this reliably on a fanless machine required pairing
+every comparison and reporting the GPU clock, without which three of our cells would have read
+as large scheduler effects in both directions.
+
+\section*{Artifact}
+
+The harness, configs, the 375 reportable runs' summaries and this paper are at the repository
+above. The raw runs are on its \texttt{results-2026-12-20} release.
+\texttt{make reproduce-mock} runs the whole pipeline on any CPU in about 15 minutes, with numbers
+marked as not representative. \texttt{make reproduce} reruns the paper's suites on an M5 Air,
+about 54 hours, and \texttt{llmserve report} rebuilds every figure from
+\texttt{paper/figures.yaml}.
+
+\bibliographystyle{plainnat}
+\bibliography{refs}
+
+\end{document}

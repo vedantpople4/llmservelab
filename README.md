@@ -16,6 +16,8 @@ comes from stored runs through `llmserve report` or `llmserve.analysis`. Write-u
 [where the time goes](docs/findings/where-the-time-goes.md) (Phase 4),
 [WAAS on a threshold server](docs/findings/waas-on-a-threshold-server.md) (Phases 6 and 7) and
 [WAAS across workloads](docs/findings/paper-01.md) (the Phase 7 `paper_01` matrix).
+The paper, [Admission Order Is Not the Lever](paper/main.pdf), collects them (LaTeX source in
+`paper/`, built with `make paper`).
 The summaries, configs and redacted metadata of all 375 reportable runs are committed under
 [`results/summaries/`](results/summaries/index.csv). The raw runs are on the
 `results-2026-12-20` GitHub release, and `scripts/publish_results.py` rebuilds both.
@@ -89,8 +91,9 @@ Key measurements behind the short answer, interactive P95 TTFT:
   cap sweep, the overload suite, the regression baseline, H6 (`kv-pressure`), the 78-point
   `paper_01` matrix with an Azure trace replay, and `paper/figures.yaml`, from which
   `llmserve report` builds every paper figure.
-- **Phase 8 (report and release):** in progress. `make reproduce` and `make reproduce-mock`
-  are done. Plan: [Phase 8 runbook](docs/runbooks/phase8.md).
+- **Phase 8 (report and release):** done. `make reproduce` and `make reproduce-mock`, the
+  architecture, benchmarking and extending docs, published results and the paper. Plan and
+  departures: [Phase 8 runbook](docs/runbooks/phase8.md).
 
 Measurement platform: an M5 MacBook Air running vLLM 0.31.0 through vllm-metal, serving
 `Qwen2.5-7B-Instruct-AWQ` (ADR-0013, [runbook](docs/runbooks/mac.md)). The earlier free-T4 route
