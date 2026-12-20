@@ -39,6 +39,7 @@ config seed alone. The in-flight cap comes from the `inflight-cap` suite.
 from __future__ import annotations
 
 import argparse
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -632,10 +633,75 @@ BURST_QUIET_S, BURST_QUIET_X = 240, 0.5
 BURST_PEAK_S, BURST_PEAK_X = 60, 3.0
 
 
-def bursty(mean_rps: float) -> dict[str, Any]:
+@dataclass(frozen=True)
+class PaperScale:
+    """How big a paper suite is. `PAPER` is the Mac run; `MOCK` is the CPU rehearsal that
+    `make reproduce-mock` runs against the in-package mock server: one seed at rho 0.85, every
+    rate `speedup` times the Mac's and every window shortened to match, so the whole pipeline
+    runs in minutes. Mock suites keep the paper suites' names and labels, so the report and
+    `paper/figures.yaml` read them unchanged."""
+
+    seeds: int
+    rhos: tuple[float, ...]
+    speedup: float
+    duration_s: float
+    trace_duration_s: float
+    warmup_s: float
+    cooldown_s: float
+    server: dict[str, Any]
+
+    @property
+    def burst_scale(self) -> float:
+        return self.duration_s / (BURST_CYCLES * (BURST_QUIET_S + BURST_PEAK_S))
+
+
+PAPER = PaperScale(
+    seeds=PAPER_SEEDS,
+    rhos=PAPER_RHOS,
+    speedup=1.0,
+    duration_s=1200,
+    trace_duration_s=1800,
+    warmup_s=120,
+    cooldown_s=60,
+    server={
+        "server.long_prefill_token_threshold": TUNING_THRESHOLD,
+        "server.gpu_memory_utilization": PAPER_KV,
+    },
+)
+MOCK = PaperScale(
+    seeds=1,
+    rhos=(0.85,),
+    speedup=30.0,
+    duration_s=40,
+    trace_duration_s=60,
+    warmup_s=5,
+    cooldown_s=5,
+    server={
+        "server": {
+            "kind": "mock",
+            "endpoint": "http://127.0.0.1:8001/v1",
+            "model": "mock",
+            "prefix_caching": False,
+        },
+    },
+)
+
+
+def _whole(seconds: float) -> float | int:
+    """Whole seconds as an int, so the Mac suite's YAML and config hashes stay as they were."""
+    return int(seconds) if float(seconds).is_integer() else round(seconds, 6)
+
+
+def bursty(mean_rps: float, scale: PaperScale = PAPER) -> dict[str, Any]:
     cycle = [
-        {"duration_s": BURST_QUIET_S, "rate": round(mean_rps * BURST_QUIET_X, 6)},
-        {"duration_s": BURST_PEAK_S, "rate": round(mean_rps * BURST_PEAK_X, 6)},
+        {
+            "duration_s": _whole(BURST_QUIET_S * scale.burst_scale),
+            "rate": round(mean_rps * BURST_QUIET_X, 6),
+        },
+        {
+            "duration_s": _whole(BURST_PEAK_S * scale.burst_scale),
+            "rate": round(mean_rps * BURST_PEAK_X, 6),
+        },
     ]
     return {"process": "bursty", "phases": cycle * BURST_CYCLES}
 
@@ -656,7 +722,7 @@ PAPER_SETUPS: list[tuple[str, dict[str, Any]]] = [
 ]
 
 
-def paper_common(prior: str) -> dict[str, Any]:
+def paper_common(prior: str, scale: PaperScale = PAPER) -> dict[str, Any]:
     """Gateway FIFO and WAAS share the overload suite's cap; `none` turns the gateway off."""
     return {
         "repetitions": 1,
@@ -666,30 +732,32 @@ def paper_common(prior: str) -> dict[str, Any]:
             "output_estimator": "class_prior",
             "output_prior": prior,
         },
-        "server.long_prefill_token_threshold": TUNING_THRESHOLD,
-        "server.gpu_memory_utilization": PAPER_KV,
-        "measurement.warmup_s": 120,
-        "measurement.cooldown_s": 60,
+        **scale.server,
+        "measurement.warmup_s": scale.warmup_s,
+        "measurement.cooldown_s": scale.cooldown_s,
         "measurement.request_timeout_s": 1800,
     }
 
 
-def paper_01() -> dict[str, Any]:
+def paper_01(scale: PaperScale = PAPER) -> dict[str, Any]:
     """One suite, one server. Points run seed, then workload, then rho, so a stop leaves whole
     seeds; each (seed, workload, rho) block runs its setups back to back, in reversed order on
     alternate blocks."""
     setups = PAPER_SETUPS
     points = []
     block = 0
-    for k in range(PAPER_SEEDS):
-        for name, _, weights, capacity, burst in PAPER_WORKLOADS:
-            for rho in PAPER_RHOS:
+    for k in range(scale.seeds):
+        for name, _, weights, mac_capacity, burst in PAPER_WORKLOADS:
+            capacity = mac_capacity * scale.speedup
+            for rho in scale.rhos:
                 load: dict[str, Any] = {
                     "mode": "open",
-                    "duration_s": 1200,
+                    "duration_s": scale.duration_s,
                     "capacity_rps": capacity,
                     "arrival": (
-                        bursty(rho * capacity) if burst else {"process": "poisson", "rho": rho}
+                        bursty(rho * capacity, scale)
+                        if burst
+                        else {"process": "poisson", "rho": rho}
                     ),
                 }
                 for setup, extra in setups if block % 2 == 0 else reversed(setups):
@@ -724,7 +792,7 @@ def paper_01() -> dict[str, Any]:
             f"{PAPER_KV:g}. Generated by scripts/matrix_suites.py; edit that, not this file."
         ),
         "base": "../configs/baseline/e07.yaml",
-        "set": paper_common("configs/output_priors/mixed.json"),
+        "set": paper_common("configs/output_priors/mixed.json", scale),
         "points": points,
     }
 
@@ -751,7 +819,7 @@ TRACE_CLASSES: list[dict[str, Any]] = [
 ]
 
 
-def paper_01_trace() -> dict[str, Any]:
+def paper_01_trace(scale: PaperScale = PAPER) -> dict[str, Any]:
     """The paper_01 setups replaying both Azure trace windows at rho 0.85 of the trace's
     capacity. A window's arrivals and lengths are fixed, so one seed."""
     setups = PAPER_SETUPS
@@ -759,7 +827,7 @@ def paper_01_trace() -> dict[str, Any]:
     for j, window in enumerate(TRACE_WINDOWS):
         trace = f"configs/traces/azure-conv-2023-{window}.csv"
         raw = replay_rate(Replay(process="replay", trace=str(EXPERIMENTS.parent / trace)))
-        scale = round(TRACE_RHO * TRACE_CAPACITY / raw, 6)
+        time_scale = round(TRACE_RHO * TRACE_CAPACITY * scale.speedup / raw, 6)
         for setup, extra in setups if j % 2 == 0 else reversed(setups):
             points.append(
                 {
@@ -767,8 +835,12 @@ def paper_01_trace() -> dict[str, Any]:
                     "set": {
                         "load": {
                             "mode": "open",
-                            "duration_s": 1800,
-                            "arrival": {"process": "replay", "trace": trace, "time_scale": scale},
+                            "duration_s": scale.trace_duration_s,
+                            "arrival": {
+                                "process": "replay",
+                                "trace": trace,
+                                "time_scale": time_scale,
+                            },
                         },
                         "workload": {"trace": trace, "classes": TRACE_CLASSES},
                         **extra,
@@ -787,8 +859,37 @@ def paper_01_trace() -> dict[str, Any]:
             "scripts/matrix_suites.py; edit that, not this file."
         ),
         "base": "../configs/baseline/e07.yaml",
-        "set": {**paper_common("configs/output_priors/azure-conv.json"), "seed": PAPER_SEED},
+        "set": {
+            **paper_common("configs/output_priors/azure-conv.json", scale),
+            "seed": PAPER_SEED,
+        },
         "points": points,
+    }
+
+
+def paper_suite_files() -> list[tuple[Path, dict[str, Any]]]:
+    mock = EXPERIMENTS / "mock"
+    return [
+        (EXPERIMENTS / "paper_01.yaml", paper_01()),
+        (EXPERIMENTS / "paper_01_trace.yaml", paper_01_trace()),
+        (mock / "paper_01.yaml", mock_description(paper_01(MOCK))),
+        (mock / "paper_01_trace.yaml", mock_description(paper_01_trace(MOCK))),
+    ]
+
+
+def mock_description(body: dict[str, Any]) -> dict[str, Any]:
+    """A mock suite sits one folder deeper, and says what it is not."""
+    return {
+        **body,
+        "description": (
+            f"CPU rehearsal of {body['suite']} for `make reproduce-mock`: the in-package mock "
+            f"server on port 8001, one seed at rho {', '.join(f'{r:g}' for r in MOCK.rhos)}, "
+            f"rates {MOCK.speedup:g}x the Mac's, {MOCK.duration_s:g} s windows "
+            f"({MOCK.trace_duration_s:g} s for the trace). It checks the pipeline end to end; "
+            "its numbers say nothing about vLLM. Generated by scripts/matrix_suites.py; edit "
+            "that, not this file."
+        ),
+        "base": "../" + body["base"],
     }
 
 
@@ -824,10 +925,7 @@ def main() -> None:
         header = f"# Generated by scripts/matrix_suites.py --max-in-flight {args.max_in_flight}.\n"
         path.write_text(header + yaml.safe_dump(body, sort_keys=False, width=100))
         print(f"wrote {path.relative_to(SUITES.parent.parent)} ({len(body['points'])} points)")
-    for path, body in (
-        (EXPERIMENTS / "paper_01.yaml", paper_01()),
-        (EXPERIMENTS / "paper_01_trace.yaml", paper_01_trace()),
-    ):
+    for path, body in paper_suite_files():
         path.parent.mkdir(exist_ok=True)
         path.write_text(
             "# Generated by scripts/matrix_suites.py.\n"

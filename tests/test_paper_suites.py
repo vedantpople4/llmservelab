@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import importlib.util
+import sys
 from collections import defaultdict
 from pathlib import Path
 from typing import Any
@@ -22,6 +23,7 @@ def _load_generator() -> Any:
     module_spec = importlib.util.spec_from_file_location("llmserve_matrix_suites", path)
     assert module_spec is not None and module_spec.loader is not None
     module = importlib.util.module_from_spec(module_spec)
+    sys.modules[module_spec.name] = module  # dataclasses resolve their module through sys.modules
     module_spec.loader.exec_module(module)
     return module
 
@@ -44,10 +46,42 @@ def without_setup(p: SuitePoint) -> dict[str, Any]:
     return raw
 
 
+def test_committed_files_match_the_generator() -> None:
+    files = _load_generator().paper_suite_files()
+    assert {path.relative_to(REPO).as_posix() for path, _ in files} == {
+        "experiments/paper_01.yaml",
+        "experiments/paper_01_trace.yaml",
+        "experiments/mock/paper_01.yaml",
+        "experiments/mock/paper_01_trace.yaml",
+    }
+    for path, body in files:
+        assert yaml.safe_load(path.read_text()) == body, path
+
+
 @pytest.mark.parametrize("name", ["paper_01", "paper_01_trace"])
-def test_committed_file_matches_the_generator(name: str) -> None:
-    committed = yaml.safe_load((REPO / "experiments" / f"{name}.yaml").read_text())
-    assert committed == getattr(_load_generator(), name)()
+def test_mock_suites_are_small_copies_on_the_mock_server(name: str) -> None:
+    mock = plan_suite(load_suite(REPO / "experiments" / "mock" / f"{name}.yaml"))
+    full = {p.label: p for p in points(name)}
+    assert (
+        load_suite(REPO / "experiments" / "mock" / f"{name}.yaml").name
+        == load_suite(REPO / "experiments" / f"{name}.yaml").name
+    )
+    assert {p.label for p in mock} <= set(full), "mock labels are paper labels"
+    for p in mock:
+        assert p.config.server.kind == "mock"
+        assert p.config.server.endpoint == "http://127.0.0.1:8001/v1"
+        assert p.config.load.duration_s is not None and p.config.load.duration_s <= 60
+        assert p.config.gateway == full[p.label].config.gateway
+        assert p.config.workload.classes == full[p.label].config.workload.classes
+    assert len(mock) == (12 if name == "paper_01" else 6)
+
+
+def test_mock_bursty_phases_fill_the_shorter_window() -> None:
+    mock = plan_suite(load_suite(REPO / "experiments" / "mock" / "paper_01.yaml"))
+    for p in mock:
+        arrival = p.config.load.arrival
+        if isinstance(arrival, Bursty):
+            assert sum(ph.duration_s for ph in arrival.phases) == p.config.load.duration_s
 
 
 def test_paper_01_is_72_points_of_whole_paired_blocks() -> None:
