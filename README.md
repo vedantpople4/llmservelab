@@ -4,6 +4,7 @@
 ![Python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![Runs](https://img.shields.io/badge/reportable%20runs-375-informational)
 [![Paper](https://img.shields.io/badge/paper-PDF-lightgrey)](paper/main.pdf)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 A research platform for measuring LLM-serving performance and testing request schedulers.
 
@@ -29,6 +30,7 @@ A research platform for measuring LLM-serving performance and testing request sc
 - [Repository layout](#repository-layout)
 - [Documentation](#documentation)
 - [Limitations](#limitations)
+- [License](#license)
 
 ## Key results
 
@@ -315,3 +317,9 @@ One open item: the 100-request smoke check against real vLLM has run only at 20 
   mixed-bursty result is unresolved.
 - **Local servers.** Results from Ollama, LM Studio, llama.cpp and MLX are development results.
   Those servers can't force exact output lengths.
+
+## License
+
+[MIT](LICENSE). The Azure LLM inference trace windows in `configs/traces/` are from the
+[Azure Public Dataset](https://github.com/Azure/AzurePublicDataset) under CC BY 4.0, with
+attribution in each file's header.
