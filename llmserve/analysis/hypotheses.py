@@ -72,7 +72,13 @@ import numpy as np
 import numpy.typing as npt
 import pandas as pd
 
-from llmserve.analysis.policies import cells, matrix_requests, measured, split_policy
+from llmserve.analysis.policies import (
+    cells,
+    complete_pairs,
+    matrix_requests,
+    measured,
+    split_policy,
+)
 from llmserve.analysis.runs import Run
 from llmserve.analysis.stats import DiffCI, bootstrap_percentile_diff
 from llmserve.analysis.suites import SuiteRuns, sweep_table
@@ -341,6 +347,7 @@ def prefill_fit(verdict: Verdict) -> PrefillFit | None:
 def h4(suite: SuiteRuns | None) -> Verdict:
     if suite is None or not suite.points:
         return _verdict("H4", "not-run", "matrix-mixed has no usable runs.")
+    suite = complete_pairs(suite, ("spf", "fifo"))
     requests = matrix_requests(suite)
     samples: dict[float, tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]] = {}
     if not requests.empty:
@@ -449,6 +456,7 @@ class H5Cell:
 def h5(suite: SuiteRuns | None) -> Verdict:
     if suite is None or not suite.points:
         return _verdict("H5", "not-run", f"{H5_SUITE} has no usable runs.")
+    suite = complete_pairs(suite, ("waas", "fifo"))
     requests = matrix_requests(suite)
     toks: dict[tuple[float, str], list[float]] = {}
     for cell in cells(suite):
@@ -569,7 +577,18 @@ def h6(suite: SuiteRuns | None) -> Verdict:
 def h6_samples(
     suite: SuiteRuns, cls: str
 ) -> dict[H6Key, tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]]:
-    """(WAAS, FIFO) `cls` TTFT per (pool, long-context share) that ran both, pooled over seeds."""
+    """(WAAS, FIFO) `cls` TTFT per (pool, long-context share), pooled over the
+    seeds that have both runs."""
+    suite = complete_pairs(
+        suite,
+        ("waas", "fifo"),
+        lambda c: (
+            c.run.config.server.gpu_memory_utilization,
+            _long_share(c.run),
+            c.rho,
+            c.seed,
+        ),
+    )
     pooled: dict[tuple[H6Key, str], list[npt.NDArray[np.float64]]] = {}
     for cell in cells(suite):
         name = split_policy(cell.policy)[0]

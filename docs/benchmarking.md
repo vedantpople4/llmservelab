@@ -55,7 +55,8 @@ summary with more than 1% failed requests is marked invalid.
 - **Pairing.** The setups being compared run back to back within a (seed, workload, ρ) block,
   in an order that alternates between blocks, so slow drift falls evenly on each.
 - **Statistics.** Percentile differences get a bootstrap 95% CI (10,000 resamples, fixed seed,
-  `analysis.stats`). A comparison needs at least 20 requests per side.
+  `analysis.stats`). A comparison needs at least 20 requests per side, and a
+  seed counts only if both of its runs are reportable (`policies.complete_pairs`).
 - **Clock matching.** A pair whose GPU clocks differ by more than 15 MHz is not compared like
   for like. Tables mark it, and the headline figure draws it hollow (see below).
 

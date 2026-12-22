@@ -31,7 +31,7 @@ P95 rises from 18 to 38 s to 155 s. At ρ 1.05 nothing queued at the gateway.
 
 Shrinking the KV pool (H6, `kv-pressure`) makes vLLM preempt, and the interactive tail grows by
 two orders of magnitude, but WAAS gains nothing at any pool size or long-context share. Its
-interactive P95 is below FIFO's in 5 of 12 (pool, share, seed) cells and above in 7.
+interactive P95 is below FIFO's in 5 of the 11 complete (pool, share, seed) pairs and above in 6.
 
 ## The GPU clock confound
 
@@ -89,10 +89,12 @@ WAAS run.
 
 | ρ | FIFO P95 | WAAS P95 | Δ (95% CI) | Throughput, WAAS / FIFO |
 |---|---|---|---|---|
-| 0.85 | 4.56 s | 4.93 s | +0.37 s (−0.55 to +1.28) | 0.992 |
+| 0.85 | 4.21 s | 4.25 s | +0.05 s (−0.97 to +1.19) | 1.001 |
 | 0.95 | 8.22 s | 7.73 s | −0.49 s (−4.28 to +2.13) | 0.995 |
 
-Each condition pools 392 to 437 interactive requests. Throughput stays above 95% of FIFO's. No
+Seed 1004's WAAS run at ρ 0.85 was on battery power, so that seed is left out there. An earlier
+version of this table included it and read +0.37 s. Each condition pools 317 (ρ 0.85, four seeds)
+or 437 (ρ 0.95, five seeds) interactive requests. Throughput stays above 95% of FIFO's. No
 CI excludes zero, and the ρ 0.95 CI does not exclude a 10% gain, so the verdict is
 inconclusive.
 
@@ -100,8 +102,8 @@ Per seed, at ρ 0.85 the two policies are within 0.25 s on four seeds. At ρ 0.9
 by 3.9 s and 4.4 s on seeds 1000 and 1002, where FIFO's tail reached 12 s, and is flat on 1001
 and 1003, where it stayed near 5 s. Seed 1004 ran at 900 to 1030 MHz against 1040 to 1080 for
 the rest, and its WAAS runs were the slower-clocked of each pair. It is the only seed where WAAS
-lost, by 1.2 s and 2.2 s, with long-context P95 14 to 23 s worse in the same runs. The rule has
-no clock adjustment, so it counts. The worst gateway wait rose from 7.0 s to 10.5 s at ρ 0.85
+lost clearly, by 1.2 s and 2.2 s, with long-context P95 14 to 23 s worse in the same runs. The rule
+has no clock adjustment, so its ρ 0.95 pair counts. The worst gateway wait rose from 7.0 s to 10.5 s at ρ 0.85
 and from 39 s to 49 s at ρ 0.95.
 
 ## Gateway against no gateway (`xcheck-paired`, `xcheck-control`)
@@ -242,17 +244,21 @@ Each cell reads FIFO / WAAS / no gateway. P95 TTFT in seconds:
 | 0.4 (19.5k) | 25% | 1000 | 1017 to 1023 | 23.5 / 23.9 / 23.4 | 12.3 / 14.3 / 12.9 | 41 / 38 / 33 | 25.2 / 24.3 / 25.9 |
 | 0.4 (19.5k) | 25% | 1001 | 1007 to 1033 | 28.6 / 34.0 / 48.6 | 29.7 / 39.6 / 52.0 | 32 / 57 / 62 | 31.4 / 31.2 / 30.2 |
 | 0.4 (19.5k) | 40% | 1000 | 976 to 983 | 283.8 / 270.0 / 269.8 | 208.3 / 191.2 / 192.6 | 184 / 186 / 174 | 16.9 / 18.1 / 17.9 |
-| 0.4 (19.5k) | 40% | 1001 | 770 to 866 | 927.2 / 1067.6 / 820.4 | 916.4 / 1336.2 / 825.2 | 318 / 323 / 335 | 15.8 / 11.3 / 12.8 |
+| 0.4 (19.5k) | 40% | 1001 | 770 to 866 | 927.2† / 1067.6 / 820.4 | 916.4 / 1336.2 / 825.2 | 318 / 323 / 335 | 15.8 / 11.3 / 12.8 |
+
+† This FIFO run drifted 27% on the thermal probe and is not reportable, so its seed is left out of
+the WAAS against FIFO comparisons below.
 
 All requests completed in every run. ρ is against the 0.15 req/s capacity measured at the E07
 mix, so the 40% share is a heavier load at the same ρ.
 
 - **KV pressure dominates.** Averaged over setups and seeds, interactive P95 is 5.1 s at pool 0.5
-  and share 25%, 21 s at 0.5 and 40%, 92 s at 0.45 and 40%, and 606 s at 0.4 and 40%.
-  Preemptions go from 0 to 250 per run, and throughput falls from 31 to 15 generated tok/s.
+  and share 25%, 21 s at 0.5 and 40%, 92 s at 0.45 and 40%, and 542 s at 0.4 and 40%
+  (reportable runs).
+  Preemptions go from 0 to about 240 per run, and throughput falls from 31 to 15 generated tok/s.
   At 0.4 and 40% the server cannot keep up, which is overload by memory rather than by rate.
-- **WAAS gains nothing at any level.** On interactive P95 it is below FIFO in 5 of 12 cells and
-  above in 7, with no trend in pool size or share. It wins by more than 2 s in four cells: 5.5 s
+- **WAAS gains nothing at any level.** On interactive P95 it is below FIFO in 5 of 11 pairs and
+  above in 6, with no trend in pool size or share. It wins by more than 2 s in four cells: 5.5 s
   (0.5, 40%, seed 1001), 2.5 s (0.45, 25%, seed 1000), 7.5 s (0.45, 40%, seed 1000) and 13.8 s
   (0.4, 40%, seed 1000, against a 284 s tail). In the 0.45, 40%, seed 1000 cell its
   generation-heavy P95 is 401 s against FIFO's 79 s.
@@ -268,10 +274,12 @@ mix, so the 40% share is a heavier load at the same ρ.
 
 There was no pre-registered rule for H6. The rule in `llmserve/analysis/hypotheses.py` was
 written after the suite ran, and it returns inconclusive. At the smallest pool, WAAS's P95
-change pooled over seeds is +25% at share 25% (95% CI −6.2 to +21.5 s) and +14% at share 40%
-(CI +82.8 to +178.6 s). The second CI excludes zero against WAAS, but it pools the
-clock-confounded seed 1001 cell. Neither shows a gain, so there is no gain to grow with
-pressure.
+change is +25% at share 25% (95% CI −6.2 to +21.5 s, two seeds) and −5% at share 40% (CI −77.7
+to +15.8 s, one seed). Neither CI excludes zero, so there is no gain to grow with pressure.
+
+Correction, December 2026. The report and the paper's heatmap first showed +268% in the pool 0.4,
+share 40% cell. They pooled two WAAS seeds against the one reportable FIFO seed. Comparisons now
+drop a seed when either of its runs is rejected.
 
 ## What it means
 
