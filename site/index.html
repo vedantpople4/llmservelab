@@ -1,0 +1,1626 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>LLMServeLab — Admission Order Is Not the Lever</title>
+  <meta
+    name="description"
+    content="An empirical systems study and reproducible benchmarking platform testing whether workload-aware admission scheduling in front of vLLM reduces tail TTFT without costing throughput."
+  />
+  <meta property="og:title" content="LLMServeLab — Admission Order Is Not the Lever" />
+  <meta
+    property="og:description"
+    content="375 reportable runs, 6 hypotheses, 5 schedulers, and a 10-page paper on LLM-serving performance and request scheduling."
+  />
+  <meta property="og:type" content="website" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="styles.css" />
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("llmservelab-theme");
+        if (saved === "dark" || saved === "light") {
+          document.documentElement.setAttribute("data-theme", saved);
+        }
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+  <div class="progress-track" aria-hidden="true">
+    <div class="progress-bar" id="progressBar"></div>
+  </div>
+
+  <header class="site-header" id="top">
+    <div class="container nav-inner">
+      <a href="#top" class="brand" aria-label="LLMServeLab home">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <span class="brand-text">LLMServeLab</span>
+      </a>
+
+      <nav class="site-nav" id="siteNav" aria-label="Primary navigation">
+        <a href="#overview">Overview</a>
+        <a href="#concepts">Concepts</a>
+        <a href="#hypotheses">Hypotheses</a>
+        <a href="#results">Results</a>
+        <a href="#methodology">Methodology</a>
+        <a href="#reproduce">Reproduce</a>
+      </nav>
+
+      <div class="nav-actions">
+        <a href="assets/paper.pdf" class="nav-pdf" target="_blank" rel="noopener">Paper PDF</a>
+        <button
+          type="button"
+          class="icon-btn"
+          id="themeToggle"
+          aria-label="Toggle color theme"
+          title="Toggle light/dark theme"
+        >
+          <svg class="icon-sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4"></circle>
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"></path>
+          </svg>
+          <svg class="icon-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+          </svg>
+        </button>
+        <button
+          type="button"
+          class="icon-btn mobile-menu-btn"
+          id="mobileMenuBtn"
+          aria-label="Open navigation menu"
+          aria-expanded="false"
+          aria-controls="siteNav"
+        >
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+            <path d="M4 7h16M4 12h16M4 17h16"></path>
+          </svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero -->
+    <section class="hero">
+      <div class="container hero-inner">
+        <p class="eyebrow">EMPIRICAL SYSTEMS STUDY &middot; DECEMBER 2026</p>
+        <h1 class="hero-title">LLMServeLab</h1>
+        <p class="hero-subtitle">
+          Admission Order Is Not the Lever: Workload-Aware Request Scheduling in Front of vLLM on a Fanless Laptop GPU
+        </p>
+        <p class="hero-abstract">
+          An open-loop benchmarking platform and empirical study testing whether a workload-aware
+          admission scheduler (<strong>WAAS</strong>) sitting in front of vLLM can cut tail time to
+          first token (TTFT) for short interactive requests without costing throughput. Across
+          375 reportable runs on an M5 MacBook Air serving <code>Qwen/Qwen2.5-7B-Instruct-AWQ</code>
+          through <code>vllm-metal 0.31.0</code>, the data points to a clear negative result:
+          an in-engine prefill flag, KV-cache capacity, and GPU clock stability dominate admission
+          order.
+        </p>
+
+        <div class="hero-ctas">
+          <a href="assets/paper.pdf" class="btn btn-primary" target="_blank" rel="noopener">
+            Read Paper (PDF)
+            <span aria-hidden="true">&nearr;</span>
+          </a>
+          <a href="#results" class="btn btn-secondary">Explore Figures</a>
+          <a href="#concepts" class="btn btn-ghost">Learn the Terms</a>
+          <a
+            href="https://github.com/vedantpople4/llmservelab"
+            class="btn btn-ghost"
+            target="_blank"
+            rel="noopener"
+          >
+            GitHub Repo <span aria-hidden="true">&nearr;</span>
+          </a>
+        </div>
+
+        <dl class="proof-strip" aria-label="Study summary metrics">
+          <div class="proof-item">
+            <dt>Reportable Runs</dt>
+            <dd>375</dd>
+          </div>
+          <div class="proof-item">
+            <dt>Hypotheses Tested</dt>
+            <dd>H1&ndash;H6</dd>
+          </div>
+          <div class="proof-item">
+            <dt>Policies &amp; Estimators</dt>
+            <dd>5 &middot; 4</dd>
+          </div>
+          <div class="proof-item">
+            <dt>Paper Evaluation</dt>
+            <dd>78-pt Matrix + Trace</dd>
+          </div>
+        </dl>
+      </div>
+    </section>
+
+    <!-- Section 1: The Project as a Whole -->
+    <section class="section" id="overview">
+      <div class="container">
+        <div class="section-header">
+          <p class="section-kicker">01 &middot; Overview</p>
+          <h2>The Project as a Whole</h2>
+          <p class="section-lead">
+            LLM serving schedules work at two levels: inside the inference engine (batching and
+            KV memory) and in front of it (a gateway choosing which waiting request enters next).
+            LLMServeLab tests whether the second level can meaningfully move tail latency.
+          </p>
+        </div>
+
+        <div class="story-grid">
+          <article class="story-card">
+            <span class="story-step">01 &middot; The Problem</span>
+            <h3>Long prompts stall short chats</h3>
+            <p>
+              In a mixed workload, short interactive prompts wait behind huge 2K&ndash;8K token
+              prefills. At equal offered load, interactive P95 TTFT jumps from
+              <strong>2.7 s</strong> alone to <strong>15.3 s</strong> when mixed with long requests
+              (<strong>H2</strong>).
+            </p>
+          </article>
+          <article class="story-card">
+            <span class="story-step">02 &middot; The Idea</span>
+            <h3>Test a smart admission gate</h3>
+            <p>
+              Build <strong>WAAS</strong> (Workload-Aware Adaptive Scheduler) in front of vLLM:
+              admit requests by arrival time plus a weighted service-time estimate, bounded so no
+              old request can be bypassed more than 32 times.
+            </p>
+          </article>
+          <article class="story-card">
+            <span class="story-step">03 &middot; What We Built</span>
+            <h3>An end-to-end research harness</h3>
+            <p>
+              Deterministic frozen workloads, open- and closed-loop load drivers, an in-process
+              gateway with 5 schedulers and 4 output-length estimators, 3 telemetry samplers, a
+              continuous-batching mock engine, and byte-identical report generation.
+            </p>
+          </article>
+          <article class="story-card">
+            <span class="story-step">04 &middot; The Discovery</span>
+            <h3>Admission order isn&rsquo;t the lever</h3>
+            <p>
+              One flag &mdash; <code>--long-prefill-token-threshold 256</code> &mdash; removes ~10 s
+              of the interactive tail inside vLLM. Below capacity, a gateway cap <em>creates</em> the
+              queue; at matched GPU clocks, WAAS stays within <strong>&plusmn;6%</strong> of FIFO.
+            </p>
+          </article>
+        </div>
+
+        <div class="pipeline-box" aria-labelledby="pipelineHeading">
+          <div class="pipeline-header">
+            <div>
+              <h3 id="pipelineHeading">Interactive End-to-End Pipeline</h3>
+              <p class="muted">
+                Click any stage to inspect what it owns, what files it writes, and the source
+                module behind it.
+              </p>
+            </div>
+            <span class="badge-subtle">Click or use Tab + Enter</span>
+          </div>
+
+          <div class="pipeline-svg-wrap">
+            <svg class="pipeline-svg" viewBox="0 0 1080 156" role="group" aria-label="LLMServeLab pipeline diagram">
+              <defs>
+                <marker id="pipeArrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                  <path d="M 0 1.5 L 8.5 5 L 0 8.5 z" class="svg-arrow-head"></path>
+                </marker>
+              </defs>
+
+              <!-- Connectors -->
+              <line x1="162" y1="78" x2="184" y2="78" class="svg-connector" marker-end="url(#pipeArrow)"></line>
+              <line x1="346" y1="78" x2="368" y2="78" class="svg-connector" marker-end="url(#pipeArrow)"></line>
+              <line x1="530" y1="78" x2="552" y2="78" class="svg-connector" marker-end="url(#pipeArrow)"></line>
+              <line x1="714" y1="78" x2="736" y2="78" class="svg-connector" marker-end="url(#pipeArrow)"></line>
+              <line x1="898" y1="78" x2="920" y2="78" class="svg-connector" marker-end="url(#pipeArrow)"></line>
+
+              <!-- Nodes -->
+              <g class="pipe-node is-active" data-stage="config" role="button" tabindex="0" aria-pressed="true" aria-label="Stage 1: Config and Suites">
+                <rect x="4" y="28" width="156" height="100" rx="10"></rect>
+                <text x="18" y="54" class="pipe-num">01</text>
+                <text x="18" y="79" class="pipe-title">Config &amp; Suites</text>
+                <text x="18" y="100" class="pipe-sub">Pydantic &middot; YAML</text>
+                <text x="18" y="116" class="pipe-sub">config_hash</text>
+              </g>
+
+              <g class="pipe-node" data-stage="workload" role="button" tabindex="0" aria-pressed="false" aria-label="Stage 2: Frozen Workloads">
+                <rect x="188" y="28" width="156" height="100" rx="10"></rect>
+                <text x="202" y="54" class="pipe-num">02</text>
+                <text x="202" y="79" class="pipe-title">Frozen Workloads</text>
+                <text x="202" y="100" class="pipe-sub">SeedSequence (5x)</text>
+                <text x="202" y="116" class="pipe-sub">token-ID prompts</text>
+              </g>
+
+              <g class="pipe-node" data-stage="driver" role="button" tabindex="0" aria-pressed="false" aria-label="Stage 3: Open-Loop Driver">
+                <rect x="372" y="28" width="156" height="100" rx="10"></rect>
+                <text x="386" y="54" class="pipe-num">03</text>
+                <text x="386" y="79" class="pipe-title">Open-Loop Driver</text>
+                <text x="386" y="100" class="pipe-sub">Scheduled arrivals</text>
+                <text x="386" y="116" class="pipe-sub">single RunClock</text>
+              </g>
+
+              <g class="pipe-node" data-stage="gateway" role="button" tabindex="0" aria-pressed="false" aria-label="Stage 4: Gateway and Scheduler">
+                <rect x="556" y="28" width="156" height="100" rx="10"></rect>
+                <text x="570" y="54" class="pipe-num">04</text>
+                <text x="570" y="79" class="pipe-title">Gateway &amp; Policy</text>
+                <text x="570" y="100" class="pipe-sub">max_in_flight cap</text>
+                <text x="570" y="116" class="pipe-sub">FIFO / SPF / SJF / WAAS</text>
+              </g>
+
+              <g class="pipe-node" data-stage="server" role="button" tabindex="0" aria-pressed="false" aria-label="Stage 5: vLLM or Mock plus Samplers">
+                <rect x="740" y="28" width="156" height="100" rx="10"></rect>
+                <text x="754" y="54" class="pipe-num">05</text>
+                <text x="754" y="79" class="pipe-title">Server &amp; Samplers</text>
+                <text x="754" y="100" class="pipe-sub">vLLM / Mock SSE</text>
+                <text x="754" y="116" class="pipe-sub">/metrics &middot; powermetrics</text>
+              </g>
+
+              <g class="pipe-node" data-stage="analysis" role="button" tabindex="0" aria-pressed="false" aria-label="Stage 6: Analysis and Paper">
+                <rect x="924" y="28" width="152" height="100" rx="10"></rect>
+                <text x="938" y="54" class="pipe-num">06</text>
+                <text x="938" y="79" class="pipe-title">Analysis &amp; Paper</text>
+                <text x="938" y="100" class="pipe-sub">Bootstrap CIs</text>
+                <text x="938" y="116" class="pipe-sub">baseline.md &middot; PDF</text>
+              </g>
+            </svg>
+          </div>
+
+          <div class="pipeline-detail" id="pipelineDetail" aria-live="polite">
+            <div class="pipeline-detail-main">
+              <div class="pipeline-detail-top">
+                <span class="detail-tag" id="pdTag">Stage 01</span>
+                <h4 id="pdTitle">Config &amp; Resumable Suites</h4>
+              </div>
+              <p id="pdDesc">
+                YAML experiment configs (with <code>$ref</code> includes) validate through strict,
+                frozen Pydantic models that reject unknown keys. Every config hashes canonically
+                so suites automatically skip completed valid points and rerun points that failed
+                machine checks.
+              </p>
+              <div class="detail-meta">
+                <div>
+                  <span class="meta-label">Key Artifacts</span>
+                  <span class="meta-value" id="pdArtifacts">config.resolved.yaml, results/_suites/&lt;suite&gt;.json</span>
+                </div>
+                <div>
+                  <span class="meta-label">Why It Matters</span>
+                  <span class="meta-value" id="pdWhy">Prevents silent typo defaults and makes 54-hour unattended sweeps resumable.</span>
+                </div>
+              </div>
+            </div>
+            <div class="pipeline-detail-links" id="pdLinks">
+              <span class="meta-label">Source Modules</span>
+              <a href="https://github.com/vedantpople4/llmservelab/blob/main/llmserve/config/schema.py" target="_blank" rel="noopener">llmserve/config/schema.py &nearr;</a>
+              <a href="https://github.com/vedantpople4/llmservelab/blob/main/llmserve/runner/suite.py" target="_blank" rel="noopener">llmserve/runner/suite.py &nearr;</a>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 2: Core Terms & Mental Models -->
+    <section class="section section-alt" id="concepts">
+      <div class="container">
+        <div class="section-header">
+          <p class="section-kicker">02 &middot; Concepts</p>
+          <h2>Core Terms &amp; Mental Models</h2>
+          <p class="section-lead">
+            New to LLM-serving systems? Start with the lifecycle of a single request, browse the
+            essential terms by topic, and test the live WAAS scheduling formula below.
+          </p>
+        </div>
+
+        <!-- Request Anatomy SVG -->
+        <div class="anatomy-card">
+          <div class="anatomy-head">
+            <h3>Anatomy of One LLM Request</h3>
+            <p class="muted">
+              Every timestamp comes from one monotonic <code>RunClock</code> in integer nanoseconds.
+              Notice how <strong>TTFT</strong> measures the full user wait from arrival, while
+              <strong>decode</strong> accounts for 79&ndash;98% of total end-to-end time.
+            </p>
+          </div>
+
+          <div class="anatomy-svg-wrap">
+            <svg class="anatomy-svg" viewBox="0 0 980 210" role="img" aria-label="Timeline of one LLM request showing queue wait, server wait, prefill, TTFT, TPOT, ITL, decode, and E2E latency">
+              <!-- Top span brackets -->
+              <!-- TTFT bracket -->
+              <line x1="40" y1="34" x2="416" y2="34" class="span-line span-ttft"></line>
+              <line x1="40" y1="27" x2="40" y2="41" class="span-line span-ttft"></line>
+              <line x1="416" y1="27" x2="416" y2="41" class="span-line span-ttft"></line>
+              <text x="228" y="24" text-anchor="middle" class="span-label span-ttft-text">TTFT (user-visible)</text>
+
+              <!-- Decode bracket -->
+              <line x1="420" y1="34" x2="940" y2="34" class="span-line span-decode"></line>
+              <line x1="420" y1="27" x2="420" y2="41" class="span-line span-decode"></line>
+              <line x1="940" y1="27" x2="940" y2="41" class="span-line span-decode"></line>
+              <text x="680" y="24" text-anchor="middle" class="span-label span-decode-text">Decode phase (79&ndash;98% of E2E) &middot; memory-bandwidth-bound</text>
+
+              <!-- Main phase bars -->
+              <rect x="40" y="56" width="130" height="58" rx="6" class="bar-queue"></rect>
+              <text x="105" y="82" text-anchor="middle" class="bar-title">queue_wait</text>
+              <text x="105" y="100" text-anchor="middle" class="bar-sub">gateway queue</text>
+
+              <rect x="174" y="56" width="118" height="58" rx="6" class="bar-serverwait"></rect>
+              <text x="233" y="82" text-anchor="middle" class="bar-title">server wait</text>
+              <text x="233" y="100" text-anchor="middle" class="bar-sub">vLLM queue + stalls</text>
+
+              <rect x="296" y="56" width="120" height="58" rx="6" class="bar-prefill"></rect>
+              <text x="356" y="82" text-anchor="middle" class="bar-title">prefill</text>
+              <text x="356" y="100" text-anchor="middle" class="bar-sub">compute-bound</text>
+
+              <rect x="420" y="56" width="520" height="58" rx="6" class="bar-decode"></rect>
+              <!-- Token ticks inside decode -->
+              <line x1="468" y1="68" x2="468" y2="102" class="tok-tick"></line>
+              <line x1="516" y1="68" x2="516" y2="102" class="tok-tick"></line>
+              <line x1="564" y1="68" x2="564" y2="102" class="tok-tick"></line>
+              <line x1="652" y1="68" x2="652" y2="102" class="tok-tick tok-tick-stall"></line>
+              <line x1="700" y1="68" x2="700" y2="102" class="tok-tick"></line>
+              <line x1="748" y1="68" x2="748" y2="102" class="tok-tick"></line>
+              <line x1="796" y1="68" x2="796" y2="102" class="tok-tick"></line>
+              <line x1="844" y1="68" x2="844" y2="102" class="tok-tick"></line>
+              <line x1="892" y1="68" x2="892" y2="102" class="tok-tick"></line>
+              <text x="608" y="81" text-anchor="middle" class="stall-label">ITL stall</text>
+              <text x="608" y="96" text-anchor="middle" class="stall-sub">(prefill step)</text>
+              <text x="772" y="109" text-anchor="middle" class="bar-sub bar-sub-decode">TPOT = (t_last &minus; t_first) / (usage_tokens &minus; 1)</text>
+
+              <!-- Timestamp markers -->
+              <line x1="40" y1="114" x2="40" y2="136" class="ts-line"></line>
+              <text x="40" y="150" text-anchor="start" class="ts-label">t_arrival</text>
+              <text x="40" y="164" text-anchor="start" class="ts-sub">scheduled (+ client_lag_ns)</text>
+
+              <line x1="172" y1="114" x2="172" y2="136" class="ts-line"></line>
+              <text x="172" y="150" text-anchor="middle" class="ts-label">t_dispatch</text>
+              <text x="172" y="164" text-anchor="middle" class="ts-sub">gateway admits</text>
+
+              <line x1="418" y1="114" x2="418" y2="136" class="ts-line"></line>
+              <text x="418" y="150" text-anchor="middle" class="ts-label">t_first_token</text>
+              <text x="418" y="164" text-anchor="middle" class="ts-sub">first non-empty chunk</text>
+
+              <line x1="940" y1="114" x2="940" y2="136" class="ts-line"></line>
+              <text x="940" y="150" text-anchor="end" class="ts-label">t_last_token</text>
+              <text x="940" y="164" text-anchor="end" class="ts-sub">stream finishes</text>
+
+              <!-- Bottom ttft_server & E2E brackets -->
+              <line x1="174" y1="184" x2="416" y2="184" class="span-line span-muted"></line>
+              <text x="295" y="199" text-anchor="middle" class="span-label span-muted-text">ttft_server (engine share)</text>
+
+              <line x1="40" y1="184" x2="940" y2="184" class="span-line span-e2e" stroke-dasharray="4 4"></line>
+              <text x="680" y="199" text-anchor="middle" class="span-label span-muted-text">E2E latency (t_last_token &minus; t_arrival)</text>
+            </svg>
+          </div>
+        </div>
+
+        <!-- 4-Tab Categorized Glossary -->
+        <div class="tab-group" data-tabs="glossary">
+          <div class="tab-list" role="tablist" aria-label="Glossary categories">
+            <button type="button" class="tab-btn is-active" role="tab" aria-selected="true" aria-controls="gloss-inference" id="tab-gloss-inference">LLM Inference</button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="gloss-metrics" id="tab-gloss-metrics">Latency &amp; Throughput</button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="gloss-bench" id="tab-gloss-bench">Benchmarking Rigor</button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="gloss-sched" id="tab-gloss-sched">Gateway &amp; Schedulers</button>
+          </div>
+
+          <div class="tab-panel is-active" id="gloss-inference" role="tabpanel" aria-labelledby="tab-gloss-inference">
+            <div class="glossary-grid">
+              <article class="term-card">
+                <h4>Prefill vs. Decode</h4>
+                <p>
+                  <strong>Prefill</strong> processes every prompt token in parallel to populate the
+                  KV cache and emit token 1 &mdash; <em>compute-bound</em>, growing quadratically
+                  with prompt length <em>p</em> (H3, R&sup2; = 0.999). <strong>Decode</strong>
+                  emits one token per step while reading model weights and all active KV caches
+                  &mdash; <em>memory-bandwidth-bound</em>, growing linearly with batch size
+                  <em>B</em>.
+                </p>
+              </article>
+              <article class="term-card">
+                <h4>KV Cache</h4>
+                <p>
+                  Cached Key and Value attention tensors for processed tokens so they are not
+                  recomputed on every decode step. For Qwen2.5-7B (28 layers, 4 KV heads, 128 dim,
+                  fp16), each token consumes <strong>56 KiB</strong>. At
+                  <code>--gpu-memory-utilization 0.5</code>, the M5 pool holds
+                  <strong>52,784 tokens</strong>.
+                </p>
+              </article>
+              <article class="term-card">
+                <h4>PagedAttention &amp; Preemption</h4>
+                <p>
+                  vLLM stores KV cache in fixed-size blocks (like virtual memory pages) to avoid
+                  fragmentation. When the KV pool fills up, vLLM <strong>preempts</strong> (evicts)
+                  a running request and later recomputes its KV cache from scratch. In H6, tight
+                  pools triggered ~250 preemptions per run.
+                </p>
+              </article>
+              <article class="term-card">
+                <h4>Continuous Batching</h4>
+                <p>
+                  Iteration-level scheduling (Orca / vLLM): new requests join and finished requests
+                  exit at <em>every single decode step</em> rather than waiting for the entire batch
+                  to finish. Maximizes throughput, but lets newly admitted long prompts interfere
+                  with running decodes.
+                </p>
+              </article>
+              <article class="term-card">
+                <h4>Chunked Prefill &amp; Long-Prefill Threshold</h4>
+                <p>
+                  Splits a long prompt across multiple steps within a per-step token budget
+                  (<code>max_num_batched_tokens</code>). Adding
+                  <code>--long-prefill-token-threshold 256</code> caps how many tokens <em>one</em>
+                  prompt can claim per step so short prompts prefill alongside it instead of
+                  stalling behind it.
+                </p>
+              </article>
+              <article class="term-card">
+                <h4>Head-of-Line (HoL) Blocking</h4>
+                <p>
+                  Short interactive requests getting stuck waiting behind long requests in a queue
+                  or behind a large prompt&rsquo;s prefill step. In a mixed workload, this raised
+                  interactive P95 TTFT from <strong>2.7 s to 15.3 s</strong> (H2) and caused
+                  5.6 s inter-token stalls.
+                </p>
+              </article>
+            </div>
+          </div>
+
+          <div class="tab-panel" id="gloss-metrics" role="tabpanel" aria-labelledby="tab-gloss-metrics" hidden>
+            <div class="glossary-grid">
+              <article class="term-card">
+                <h4>TTFT &amp; <code>ttft_server</code></h4>
+                <p>
+                  <strong>Time to First Token</strong> (<code>t_first_token &minus; t_arrival</code>)
+                  is what the user feels, including gateway wait and client lag.
+                  <code>ttft_server</code> (<code>t_first_token &minus; t_dispatch</code>) isolates
+                  time inside vLLM.
+                </p>
+              </article>
+              <article class="term-card">
+                <h4><code>queue_wait</code></h4>
+                <p>
+                  Time spent waiting in the external gateway queue
+                  (<code>t_dispatch &minus; t_arrival</code>) before being sent to vLLM. With no
+                  gateway, or whenever <code>in_flight &lt; max_in_flight</code>,
+                  <code>queue_wait = 0</code>.
+                </p>
+              </article>
+              <article class="term-card">
+                <h4>TPOT &amp; ITL</h4>
+                <p>
+                  <strong>TPOT</strong> (Time Per Output Token) divides decode duration by
+                  <code>usage_tokens &minus; 1</code> (never SSE chunk count, since one chunk can
+                  hold multiple tokens). <strong>ITL</strong> tracks individual token-to-token gaps
+                  and exposes single-step freezes.
+                </p>
+              </article>
+              <article class="term-card">
+                <h4>E2E &amp; Percentiles (P50 / P95 / P99)</h4>
+                <p>
+                  <strong>E2E</strong> is total time from arrival to last token. Averages hide bad
+                  user experiences, so systems studies focus on tail percentiles:
+                  <strong>P95</strong> (1 in 20 requests is slower) and <strong>P99</strong> (1 in
+                  100).
+                </p>
+              </article>
+              <article class="term-card">
+                <h4>Throughput vs. Goodput &amp; SLOs</h4>
+                <p>
+                  <strong>Throughput</strong> counts all completions or tokens per second inside
+                  the steady window. <strong>Goodput</strong> counts only requests meeting
+                  <em>both</em> their TTFT and TPOT <strong>SLOs</strong> (Service Level
+                  Objectives), preventing slow completions from looking &ldquo;fast.&rdquo;
+                </p>
+              </article>
+              <article class="term-card">
+                <h4>Slowdown</h4>
+                <p>
+                  A request&rsquo;s observed TTFT divided by the unloaded TTFT predicted for its
+                  prompt length by the H3 prefill fit. Removes prompt-length noise so an 8K prompt
+                  is not mistaken for queueing when measuring capacity.
+                </p>
+              </article>
+            </div>
+          </div>
+
+          <div class="tab-panel" id="gloss-bench" role="tabpanel" aria-labelledby="tab-gloss-bench" hidden>
+            <div class="glossary-grid">
+              <article class="term-card">
+                <h4>Closed-Loop vs. Open-Loop Load</h4>
+                <p>
+                  <strong>Closed loop</strong> keeps <em>C</em> workers busy; each sends the next
+                  request only after the previous finishes. Fixed lengths create lockstep
+                  <em>cohort batching</em>. <strong>Open loop</strong> fires arrivals on a fixed
+                  schedule (Poisson, bursty, or trace replay) so queues actually build.
+                </p>
+              </article>
+              <article class="term-card">
+                <h4>Coordinated Omission &amp; <code>client_lag_ns</code></h4>
+                <p>
+                  If a slow load generator delays sending a request, measuring from actual send time
+                  hides queueing. LLMServeLab timestamps <code>t_arrival</code> from the
+                  <em>scheduled</em> time and logs send lateness separately in
+                  <code>client_lag_ns</code>.
+                </p>
+              </article>
+              <article class="term-card">
+                <h4>Capacity &amp; &rho; (Utilization)</h4>
+                <p>
+                  <strong>Capacity (&rho; = 1)</strong> is the highest arrival rate (req/s)
+                  sustained with &ge;95% completion ratio and last-third median slowdown
+                  &le;2&times; first-third. Load is reported as <code>&rho; = rate / capacity</code>
+                  (0.5 light, 0.85&ndash;0.95 near saturation, 1.2 overload).
+                </p>
+              </article>
+              <article class="term-card">
+                <h4>Frozen Workloads &amp; Token-ID Prompts</h4>
+                <p>
+                  All requests are drawn up front from 5 independent
+                  <code>SeedSequence</code> streams and saved to <code>workload.parquet</code>.
+                  Prompts are raw integer token IDs with <code>ignore_eos</code> and prefix caching
+                  disabled so every policy serves identical exact-length requests.
+                </p>
+              </article>
+              <article class="term-card">
+                <h4>Steady Window</h4>
+                <p>
+                  Open-loop stats exclude ramp-up (<code>warmup_s</code>) and drain
+                  (<code>cooldown_s</code>) while still sending all requests so server load stays
+                  realistic. Runs with &gt;1% failed requests are flagged invalid; failures are
+                  never dropped.
+                </p>
+              </article>
+              <article class="term-card">
+                <h4>Thermal Probe &amp; GPU Clock Confound</h4>
+                <p>
+                  A 16-request sequential probe runs before and after every experiment to reject
+                  thermal drift &gt;10%. Even so, the fanless Air&rsquo;s sustained GPU clock varied
+                  from <strong>649 to 1237 MHz</strong> between runs &mdash; a 90 MHz drop could
+                  turn a 12 s tail into 117 s.
+                </p>
+              </article>
+            </div>
+          </div>
+
+          <div class="tab-panel" id="gloss-sched" role="tabpanel" aria-labelledby="tab-gloss-sched" hidden>
+            <div class="glossary-grid">
+              <article class="term-card">
+                <h4>In-Process Gateway &amp; <code>max_in_flight</code></h4>
+                <p>
+                  An <code>asyncio</code> admission controller inside the benchmark process. It
+                  caps concurrent requests inside vLLM at <code>max_in_flight</code> and picks
+                  which waiting request enters next on completion or a 5 ms tick. It controls
+                  <em>admission order only</em>, not batch composition.
+                </p>
+              </article>
+              <article class="term-card">
+                <h4>FIFO, SPF, SJF &amp; Priority</h4>
+                <p>
+                  <strong>FIFO</strong> serves oldest arrival first. <strong>SPF</strong> picks
+                  smallest prompt. <strong>SJF</strong> picks smallest predicted prefill + decode
+                  service time. <strong>Priority</strong> serves HIGH &lt; MEDIUM &lt; LOW with
+                  optional aging (<code>aging_s</code>) against starvation.
+                </p>
+              </article>
+              <article class="term-card">
+                <h4>WAAS (Workload-Aware Adaptive Scheduler)</h4>
+                <p>
+                  Admits the waiting request minimizing
+                  <code>arrival_time + cost_weight &middot; service_time</code>. Weight 0 reduces
+                  to FIFO; larger weights approach SJF. Adds a <strong>bypass bound</strong>
+                  (<code>max_bypass = 32</code>): once the oldest waiting request is skipped 32
+                  times, it is forced next.
+                </p>
+              </article>
+              <article class="term-card">
+                <h4>Fitted Cost Model</h4>
+                <p>
+                  Least-squares fit on real M5 measurements: quadratic prefill
+                  (<code>a + b&middot;p + c&middot;p&sup2;</code>, R&sup2; = 0.9991) and linear
+                  decode (<code>d0 + d1&middot;B</code>, R&sup2; = 0.9758). Stored in
+                  <code>configs/cost_models/m5_qwen7b_awq.json</code>.
+                </p>
+              </article>
+              <article class="term-card">
+                <h4>Output-Length Estimators</h4>
+                <p>
+                  Since real servers do not know output lengths in advance, the gateway supplies
+                  <code>output_tokens_est</code> in 4 modes: <code>oracle</code> (true length),
+                  <code>class_prior</code> (historical median per class, used in paper runs),
+                  <code>online</code> (EWMA), or <code>none</code>.
+                </p>
+              </article>
+              <article class="term-card">
+                <h4>Workload Classes</h4>
+                <p>
+                  Synthetic mix of <code>interactive</code> (128&ndash;512 prompt, 128 output,
+                  HIGH), <code>long_context</code> (2K&ndash;8K prompt, 128 output, MEDIUM), and
+                  <code>generation_heavy</code> (256 prompt, 512&ndash;1024 output, LOW), plus two
+                  Azure 2023 trace replay windows.
+                </p>
+              </article>
+            </div>
+          </div>
+        </div>
+
+        <!-- Interactive WAAS Score Explorer -->
+        <div class="waas-widget" aria-labelledby="waasWidgetTitle">
+          <div class="waas-widget-head">
+            <div>
+              <span class="detail-tag">Interactive Widget</span>
+              <h3 id="waasWidgetTitle">Try the WAAS Admission Formula</h3>
+              <p class="muted">
+                Powered by the actual fitted cost model from
+                <code>configs/cost_models/m5_qwen7b_awq.json</code>. Slide
+                <code>cost_weight (w)</code> to see how waiting requests reorder between FIFO
+                (<code>w = 0</code>), WAAS (<code>w = 2</code>), and near-SJF (<code>w = 5</code>).
+              </p>
+            </div>
+            <div class="waas-formula" aria-label="WAAS formula">
+              score = t<sub>arr</sub> + w &middot; (prefill(p) + (out &minus; 1) &middot; decode(B))
+            </div>
+          </div>
+
+          <div class="waas-controls">
+            <div class="control-block">
+              <div class="control-label-row">
+                <label for="waasWeight">cost_weight (<code>w</code>)</label>
+                <output id="waasWeightOut" for="waasWeight" class="mono-val">2.0</output>
+              </div>
+              <input type="range" id="waasWeight" min="0" max="5" step="0.1" value="2.0" />
+              <div class="preset-row">
+                <button type="button" class="chip-btn" data-weight="0">FIFO (w = 0)</button>
+                <button type="button" class="chip-btn is-active" data-weight="2">WAAS (w = 2)</button>
+                <button type="button" class="chip-btn" data-weight="5">Near-SJF (w = 5)</button>
+              </div>
+            </div>
+
+            <div class="control-block">
+              <div class="control-label-row">
+                <label for="waasBatch">Assumed decode batch (<code>B</code>)</label>
+                <output id="waasBatchOut" for="waasBatch" class="mono-val">16</output>
+              </div>
+              <input type="range" id="waasBatch" min="1" max="32" step="1" value="16" />
+              <p class="control-hint" id="waasDecodeHint">
+                decode(16) = 195.8 ms/token &middot; prefill(4096) = 7.68 s
+              </p>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table class="data-table waas-table">
+              <thead>
+                <tr>
+                  <th>Rank</th>
+                  <th>Request &amp; Class</th>
+                  <th class="num">t<sub>arr</sub></th>
+                  <th class="num">Prompt &rarr; Out</th>
+                  <th class="num">Est. Prefill</th>
+                  <th class="num">Est. Decode</th>
+                  <th class="num">Service Time</th>
+                  <th class="num">WAAS Score</th>
+                </tr>
+              </thead>
+              <tbody id="waasRows">
+                <!-- Populated by app.js -->
+              </tbody>
+            </table>
+          </div>
+
+          <p class="waas-note" id="waasInsight">
+            At <strong>w = 2.0</strong>, the formula ranks requests by arrival time plus twice
+            their estimated service time. <code>max_bypass = 32</code> guarantees the oldest
+            waiting request is forced next after 32 skips &mdash; bounding skip <em>count</em>,
+            though under overload 32 skips can still add up to minutes of wait.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 3: Hypotheses Scorecard -->
+    <section class="section" id="hypotheses">
+      <div class="container">
+        <div class="section-header">
+          <p class="section-kicker">03 &middot; Hypotheses</p>
+          <h2>Pre-Registered Hypotheses Scorecard</h2>
+          <p class="section-lead">
+            Decision rules were fixed in
+            <a href="https://github.com/vedantpople4/llmservelab/blob/main/llmserve/analysis/hypotheses.py" target="_blank" rel="noopener"><code>hypotheses.py</code></a>
+            before the runs they judge (except H6, noted below). Every verdict is computed
+            deterministically from stored parquet runs.
+          </p>
+        </div>
+
+        <div class="hyp-grid">
+          <article class="hyp-card">
+            <div class="hyp-top">
+              <span class="hyp-id">H1</span>
+              <span class="verdict verdict-refuted">Refuted w/ caveat</span>
+            </div>
+            <h3>Saturation &amp; TTFT Knee</h3>
+            <p class="hyp-claim">
+              Throughput saturates with concurrency, and tail TTFT degrades sharply only at or
+              after that point.
+            </p>
+            <p class="hyp-evidence">
+              P99 TTFT knee appears at <strong>C = 2</strong>, before throughput plateaus at
+              <strong>C = 4</strong>. <em>Caveat:</em> fixed-length closed-loop requests finish in
+              lockstep and prefill as one cohort, so the knee reflects batching, not queueing.
+            </p>
+            <span class="hyp-suite">Suite: <code>concurrency-p128</code></span>
+          </article>
+
+          <article class="hyp-card">
+            <div class="hyp-top">
+              <span class="hyp-id">H2</span>
+              <span class="verdict verdict-supported">Supported</span>
+            </div>
+            <h3>Head-of-Line Blocking</h3>
+            <p class="hyp-claim">
+              Short interactive requests see worse tail TTFT in a mixed workload than in a
+              homogeneous workload at equal load.
+            </p>
+            <p class="hyp-evidence">
+              Interactive P95 TTFT is <strong>15.3 s</strong> mixed vs. <strong>2.7 s</strong>
+              homogeneous &mdash; a difference with 95% CI <strong>+10.4 to +13.6 s</strong>.
+            </p>
+            <span class="hyp-suite">Suites: <code>h2-mixed</code>, <code>h2-interactive</code></span>
+          </article>
+
+          <article class="hyp-card">
+            <div class="hyp-top">
+              <span class="hyp-id">H3</span>
+              <span class="verdict verdict-supported">Supported</span>
+            </div>
+            <h3>Quadratic Prefill Cost</h3>
+            <p class="hyp-claim">
+              At concurrency 1, TTFT &approx; a + b&middot;p + c&middot;p&sup2; in prompt length
+              <em>p</em>, with R&sup2; &ge; 0.95.
+            </p>
+            <p class="hyp-evidence">
+              Least-squares fit achieves <strong>R&sup2; = 0.999</strong> (n = 630). This forms the
+              prefill term used by SJF and WAAS.
+            </p>
+            <span class="hyp-suite">Suite: <code>prompt-length</code></span>
+          </article>
+
+          <article class="hyp-card">
+            <div class="hyp-top">
+              <span class="hyp-id">H4</span>
+              <span class="verdict verdict-inconclusive">Inconclusive</span>
+            </div>
+            <h3>Shortest Prompt First (SPF)</h3>
+            <p class="hyp-claim">
+              In the mixed workload at &rho; &ge; 0.8, SPF achieves lower interactive P95 TTFT
+              than FIFO.
+            </p>
+            <p class="hyp-evidence">
+              At gateway cap 16: &rho; 0.8 drops <strong>33.3 s &rarr; 14.8 s</strong>
+              (CI &minus;35.6 to &minus;4.3 s); &rho; 0.95 drops
+              <strong>27.1 s &rarr; 22.8 s</strong> (CI &minus;13.1 to +1.3 s, crosses zero).
+            </p>
+            <span class="hyp-suite">Suite: <code>matrix-mixed</code></span>
+          </article>
+
+          <article class="hyp-card">
+            <div class="hyp-top">
+              <span class="hyp-id">H5</span>
+              <span class="verdict verdict-inconclusive">Inconclusive</span>
+            </div>
+            <h3>WAAS vs. FIFO (Held-Out Seeds)</h3>
+            <p class="hyp-claim">
+              At &rho; &ge; 0.85, WAAS lowers interactive P95 TTFT vs. FIFO while keeping &ge;95%
+              of FIFO&rsquo;s generated tok/s.
+            </p>
+            <p class="hyp-evidence">
+              <code>eval-mixed</code>: +0.37 s at &rho; 0.85, &minus;0.49 s at &rho; 0.95 (both CIs
+              cross zero; throughput &gt;99%). <code>paper-01</code>: within
+              <strong>&plusmn;6%</strong> in all 5 clock-matched cells, every CI across zero.
+            </p>
+            <span class="hyp-suite">Suites: <code>eval-mixed</code>, <code>paper-01</code></span>
+          </article>
+
+          <article class="hyp-card">
+            <div class="hyp-top">
+              <span class="hyp-id">H6</span>
+              <span class="verdict verdict-inconclusive">Inconclusive (post-hoc)</span>
+            </div>
+            <h3>WAAS Under KV Pressure</h3>
+            <p class="hyp-claim">
+              WAAS&rsquo;s interactive P95 gain over FIFO grows as the KV pool shrinks at each
+              long-context share.
+            </p>
+            <p class="hyp-evidence">
+              Pool 0.5 &rarr; 0.4 with 25% &rarr; 40% long-context share pushes P95 from
+              <strong>5 s to 606 s</strong> and preemptions from 0 to ~250/run. WAAS beats FIFO
+              in 5 of 12 cells, with no trend. Rule written after data.
+            </p>
+            <span class="hyp-suite">Suite: <code>kv-pressure</code></span>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 4: Key Findings, All 7 Figures & Tables -->
+    <section class="section section-alt" id="results">
+      <div class="container">
+        <div class="section-header">
+          <p class="section-kicker">04 &middot; Results</p>
+          <h2>Key Findings &amp; All 7 Paper Figures</h2>
+          <p class="section-lead">
+            Every figure below is rendered directly from stored run parquet files by
+            <code>llmserve report</code>. Click any chart to open it full-screen.
+          </p>
+        </div>
+
+        <div class="takeaways-grid">
+          <article class="takeaway-card">
+            <h3>1. Server flag beats admission</h3>
+            <p>
+              <code>--long-prefill-token-threshold 256</code> cut interactive P95 TTFT by
+              <strong>~10 s</strong> at &rho; 0.8 and 0.95 with throughput flat (long-context P95
+              rose 8&ndash;12 s).
+            </p>
+          </article>
+          <article class="takeaway-card">
+            <h3>2. Cap 16 <em>creates</em> the delay</h3>
+            <p>
+              At &rho; 0.95 on the threshold server: <strong>no gateway 5.8 s</strong>, gateway
+              FIFO 51.5 s, gateway SPF 28.4 s &mdash; equal throughput. A cap &ge;32 never queues.
+            </p>
+          </article>
+          <article class="takeaway-card">
+            <h3>3. Overload shifts the tail</h3>
+            <p>
+              At bursty &rho; 1.2 (seed 2001): WAAS cuts interactive P95
+              <strong>205 s &rarr; 127 s</strong>, but generation-heavy spikes
+              <strong>188 s &rarr; 315 s</strong>. No gateway beat both (87 s and 68 s).
+            </p>
+          </article>
+          <article class="takeaway-card">
+            <h3>4. KV &amp; clock dominate</h3>
+            <p>
+              Tight KV pools cause ~250 preemptions and &gt;4 min P95 tails. Between runs, GPU
+              clock drift (<strong>649&ndash;1237 MHz</strong>) explained every apparent matrix
+              &ldquo;win.&rdquo;
+            </p>
+          </article>
+        </div>
+
+        <!-- Featured Headline Figure -->
+        <figure class="fig-card fig-featured">
+          <div class="fig-frame">
+            <img
+              src="assets/figures/h5-headline.png"
+              alt="Headline comparison of WAAS against FIFO on interactive TTFT P95 across 4 workloads and 3 loads"
+              class="zoomable-img"
+              data-caption="Figure 1 — Headline result (paper-01 matrix): WAAS vs. FIFO interactive P95 TTFT across 4 workloads × 3 loads (2 seeds per cell). Solid markers indicate clock-matched pairs (≤15 MHz gap); hollow markers indicate mismatched GPU clocks. Every CI that clears zero traces to a 61–146 MHz clock gap."
+              loading="lazy"
+            />
+          </div>
+          <figcaption>
+            <div class="fig-meta">
+              <span class="fig-badge">Figure 1 &middot; Headline Result</span>
+              <button type="button" class="zoom-trigger" aria-label="Zoom Figure 1">Click image to enlarge &nearr;</button>
+            </div>
+            <strong>WAAS against FIFO, interactive TTFT P95 by workload and load.</strong>
+            Across all 5 cells where paired runs had matched GPU clocks (within 15 MHz), WAAS sits
+            within <strong>&plusmn;6%</strong> of FIFO and every 95% confidence interval crosses
+            zero. Every cell clearing zero traces to a 61&ndash;146 MHz clock gap between the two
+            runs.
+          </figcaption>
+        </figure>
+
+        <!-- 4-Tab Per-Workload Class TTFT Figure Switcher -->
+        <div class="subsection-block">
+          <div class="subsection-head">
+            <h3>TTFT P95 by Request Class &amp; Setup (4 Workloads)</h3>
+            <p class="muted">
+              Switch workloads to compare <code>gateway FIFO</code>, <code>gateway WAAS</code>
+              (cap 32), and <code>no gateway</code> across interactive, long-context, and
+              generation-heavy classes.
+            </p>
+          </div>
+
+          <div class="tab-group" data-tabs="workloads">
+            <div class="tab-list" role="tablist" aria-label="Workload figures">
+              <button type="button" class="tab-btn is-active" role="tab" aria-selected="true" aria-controls="wl-mixed" id="tab-wl-mixed">Mixed Bursty</button>
+              <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="wl-lch" id="tab-wl-lch">Long-Context Heavy</button>
+              <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="wl-gh" id="tab-wl-gh">Generation Heavy</button>
+              <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="wl-int" id="tab-wl-int">Interactive</button>
+            </div>
+
+            <div class="tab-panel is-active" id="wl-mixed" role="tabpanel" aria-labelledby="tab-wl-mixed">
+              <figure class="fig-card">
+                <div class="fig-frame">
+                  <img
+                    src="assets/figures/ttft-mixed-bursty.png"
+                    alt="TTFT P95 per class and setup for the mixed bursty workload"
+                    class="zoomable-img"
+                    data-caption="Figure 2 — Mixed bursty workload (60% interactive / 25% long-context / 15% generation-heavy, 4 cycles of 240 s at 0.5× and 60 s at 3× rate). At ρ 1.2 seed 2001, WAAS cuts interactive P95 from 204.5 s to 126.8 s while pushing generation-heavy P95 from 187.5 s to 314.7 s; no gateway beats both at 86.5 s and 67.5 s."
+                    loading="lazy"
+                  />
+                </div>
+                <figcaption>
+                  <div class="fig-meta">
+                    <span class="fig-badge">Figure 2 &middot; mixb (60/25/15, bursty)</span>
+                    <button type="button" class="zoom-trigger">Enlarge &nearr;</button>
+                  </div>
+                  <strong>Bursty overload reveals the class trade-off.</strong> Four 300 s cycles
+                  alternate between 0.5&times; and 3&times; mean rate. Under overload (&rho; 1.2),
+                  WAAS speeds up interactive prompts by starving generation-heavy requests, while
+                  sending directly to vLLM beats both gateway policies on every class.
+                </figcaption>
+              </figure>
+            </div>
+
+            <div class="tab-panel" id="wl-lch" role="tabpanel" aria-labelledby="tab-wl-lch" hidden>
+              <figure class="fig-card">
+                <div class="fig-frame">
+                  <img
+                    src="assets/figures/ttft-long-context-heavy.png"
+                    alt="TTFT P95 per class and setup for the long-context-heavy workload"
+                    class="zoomable-img"
+                    data-caption="Figure 3 — Long-context-heavy workload (35% interactive / 50% long-context / 15% generation-heavy, capacity 0.1 req/s). Below capacity (ρ 0.5, 0.85) all three setups match closely. At ρ 1.2 seed 2000 (matched clocks), the gateway cap actually helps interactive P95 (11.8 s FIFO / 13.1 s WAAS vs 24.9 s no gateway)."
+                    loading="lazy"
+                  />
+                </div>
+                <figcaption>
+                  <div class="fig-meta">
+                    <span class="fig-badge">Figure 3 &middot; lch (35/50/15, Poisson)</span>
+                    <button type="button" class="zoom-trigger">Enlarge &nearr;</button>
+                  </div>
+                  <strong>Heavy prefills below and above capacity.</strong> Matched cells at
+                  &rho; 0.5 and 0.85 show WAAS within &minus;6% to +6% of FIFO. At &rho; 1.2
+                  (seed 2000, clocks within 6 MHz), the gateway&rsquo;s cap of 32 kept interactive
+                  P95 at 11.8&ndash;13.1 s vs. 24.9 s with no gateway.
+                </figcaption>
+              </figure>
+            </div>
+
+            <div class="tab-panel" id="wl-gh" role="tabpanel" aria-labelledby="tab-wl-gh" hidden>
+              <figure class="fig-card">
+                <div class="fig-frame">
+                  <img
+                    src="assets/figures/ttft-generation-heavy.png"
+                    alt="TTFT P95 per class and setup for the generation-heavy workload"
+                    class="zoomable-img"
+                    data-caption="Figure 4 — Generation-heavy workload (35% interactive / 15% long-context / 50% generation-heavy, capacity 0.1 req/s). Clock-matched cells at ρ 0.85 and 1.2 show FIFO and WAAS within 0–1% of each other on interactive P95 TTFT."
+                    loading="lazy"
+                  />
+                </div>
+                <figcaption>
+                  <div class="fig-meta">
+                    <span class="fig-badge">Figure 4 &middot; gh (35/15/50, Poisson)</span>
+                    <button type="button" class="zoom-trigger">Enlarge &nearr;</button>
+                  </div>
+                  <strong>Decode-dominated mix.</strong> In clock-matched cells (&rho; 0.85 and
+                  1.2), WAAS and FIFO are virtually identical (3.20 s vs. 3.20 s; 3.84 s vs.
+                  3.82 s) with throughput ratio 1.00.
+                </figcaption>
+              </figure>
+            </div>
+
+            <div class="tab-panel" id="wl-int" role="tabpanel" aria-labelledby="tab-wl-int" hidden>
+              <figure class="fig-card">
+                <div class="fig-frame">
+                  <img
+                    src="assets/figures/ttft-interactive.png"
+                    alt="TTFT P95 per class and setup for the interactive-only workload"
+                    class="zoomable-img"
+                    data-caption="Figure 5 — Interactive-only control workload (100% short prompts 128–512 tokens, 128 output tokens, capacity 0.4 req/s). Because requests are homogeneous, admission ordering has almost nothing to exploit; all three setups agree closely across all loads."
+                    loading="lazy"
+                  />
+                </div>
+                <figcaption>
+                  <div class="fig-meta">
+                    <span class="fig-badge">Figure 5 &middot; interactive (100/0/0, Poisson)</span>
+                    <button type="button" class="zoom-trigger">Enlarge &nearr;</button>
+                  </div>
+                  <strong>Homogeneous control baseline.</strong> With only short requests, no
+                  scheduler has heterogeneity to exploit. Interactive P95 stays between 1.8 s and
+                  3.0 s across &rho; 0.5&ndash;1.2 under every setup.
+                </figcaption>
+              </figure>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2-Column Showcase: H6 + Azure Trace -->
+        <div class="fig-pair">
+          <figure class="fig-card">
+            <div class="fig-frame">
+              <img
+                src="assets/figures/h6-gain-vs-pressure.png"
+                alt="Heatmap of WAAS gain on interactive TTFT P95 by KV pool size and long-context share"
+                class="zoomable-img"
+                data-caption="Figure 6 — H6 (kv-pressure suite): WAAS gain vs. FIFO as KV pool shrinks (0.5 → 0.45 → 0.4, i.e., 52.8k → 36.2k → 19.5k tokens) and long-context share grows (25% → 40%). Preemptions explode from 0 to ~250/run and P95 shoots from 5 s to 606 s with no scheduling trend."
+                loading="lazy"
+              />
+            </div>
+            <figcaption>
+              <div class="fig-meta">
+                <span class="fig-badge">Figure 6 &middot; H6 KV Pressure</span>
+                <button type="button" class="zoom-trigger">Enlarge &nearr;</button>
+              </div>
+              <strong>KV pool exhaustion overwhelms admission order.</strong> Shrinking memory from
+              52.8k to 19.5k tokens with 40% long-context prompts drives P95 TTFT from 5 s to
+              606 s and preemptions from 0 to ~250/run. WAAS beats FIFO in 5 of 12 cells with no
+              consistent trend.
+            </figcaption>
+          </figure>
+
+          <figure class="fig-card">
+            <div class="fig-frame">
+              <img
+                src="assets/figures/trace-replay.png"
+                alt="TTFT P95 per class and setup on the Azure 2023 conversation trace replay at rho 0.85"
+                class="zoomable-img"
+                data-caption="Figure 7 — Azure 2023 conversation trace replay (steady and bursty 150-request windows at ρ 0.85, seed 2000). WAAS and FIFO are within 0.3 s on interactive P95 in both windows. In the bursty window, the cap-32 gateway (either ordering) cut every class's tail by 40–50% vs. no gateway."
+                loading="lazy"
+              />
+            </div>
+            <figcaption>
+              <div class="fig-meta">
+                <span class="fig-badge">Figure 7 &middot; Azure 2023 Trace</span>
+                <button type="button" class="zoom-trigger">Enlarge &nearr;</button>
+              </div>
+              <strong>Real production arrival trace (&rho; 0.85, 1 seed).</strong> WAAS and FIFO
+              stay within 0.3 s on interactive P95 in both windows. In the bursty window, capping
+              admission at 32 (under <em>either</em> ordering) cut every class&rsquo;s tail by
+              40&ndash;50% vs. no gateway.
+            </figcaption>
+          </figure>
+        </div>
+
+        <!-- Tabbed Key Data Tables -->
+        <div class="subsection-block">
+          <div class="subsection-head">
+            <h3>Sharpest Empirical Contrasts (Stored Data)</h3>
+            <p class="muted">
+              Exact numbers from <code>docs/findings/</code> and <code>results/summaries/</code>.
+            </p>
+          </div>
+
+          <div class="tab-group" data-tabs="tables">
+            <div class="tab-list" role="tablist" aria-label="Comparison data tables">
+              <button type="button" class="tab-btn is-active" role="tab" aria-selected="true" aria-controls="tbl-threshold" id="tab-tbl-threshold">Threshold 0 vs. 256</button>
+              <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="tbl-xcheck" id="tab-tbl-xcheck">Gateway vs. No Gateway</button>
+              <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="tbl-overload" id="tab-tbl-overload">Bursty Overload (&rho; 1.2)</button>
+              <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="tbl-breakdown" id="tab-tbl-breakdown">Where the Time Goes</button>
+            </div>
+
+            <div class="tab-panel is-active" id="tbl-threshold" role="tabpanel" aria-labelledby="tab-tbl-threshold">
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>&rho;</th>
+                      <th>Seed</th>
+                      <th class="num">Unset (0)</th>
+                      <th class="num">Threshold 256</th>
+                      <th class="num">&Delta; Interactive</th>
+                      <th class="num">&Delta; Long-Context</th>
+                      <th class="num">Clocks (MHz)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr class="row-highlight">
+                      <td>0.8</td>
+                      <td>42 (matched)</td>
+                      <td class="num">13.5 s</td>
+                      <td class="num">3.8 s</td>
+                      <td class="num delta-good">&minus;9.7 s</td>
+                      <td class="num delta-trade">+8.4 s</td>
+                      <td class="num">1041 / 1053</td>
+                    </tr>
+                    <tr>
+                      <td>0.8</td>
+                      <td>43</td>
+                      <td class="num">14.5 s</td>
+                      <td class="num">5.2 s</td>
+                      <td class="num delta-good">&minus;9.3 s</td>
+                      <td class="num">+4.4 s</td>
+                      <td class="num">1013 / 1053</td>
+                    </tr>
+                    <tr>
+                      <td>0.8</td>
+                      <td>44</td>
+                      <td class="num">30.9 s</td>
+                      <td class="num">6.1 s</td>
+                      <td class="num delta-good">&minus;24.8 s</td>
+                      <td class="num">&minus;4.8 s</td>
+                      <td class="num">911 / 1029</td>
+                    </tr>
+                    <tr class="row-highlight">
+                      <td>0.95</td>
+                      <td>42 (matched)</td>
+                      <td class="num">21.7 s</td>
+                      <td class="num">11.6 s</td>
+                      <td class="num delta-good">&minus;10.2 s</td>
+                      <td class="num delta-trade">+11.7 s</td>
+                      <td class="num">1057 / 1060</td>
+                    </tr>
+                    <tr>
+                      <td>0.95</td>
+                      <td>43</td>
+                      <td class="num">27.0 s</td>
+                      <td class="num">18.1 s</td>
+                      <td class="num delta-good">&minus;8.9 s</td>
+                      <td class="num">&minus;4.7 s</td>
+                      <td class="num">989 / 1064</td>
+                    </tr>
+                    <tr>
+                      <td>0.95</td>
+                      <td>44</td>
+                      <td class="num">65.2 s</td>
+                      <td class="num">49.3 s</td>
+                      <td class="num delta-good">&minus;16.0 s</td>
+                      <td class="num">&minus;8.3 s</td>
+                      <td class="num">978 / 1054</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <p class="table-caption">
+                Suite: <code>threshold-paired</code> (FIFO, cap 16). On the clock-matched seed 42,
+                enabling <code>--long-prefill-token-threshold 256</code> cuts interactive P95 TTFT
+                by ~10 s while keeping throughput flat (24.2&ndash;25.9 tok/s at &rho; 0.8;
+                28.9&ndash;29.2 tok/s at &rho; 0.95).
+              </p>
+            </div>
+
+            <div class="tab-panel" id="tbl-xcheck" role="tabpanel" aria-labelledby="tab-tbl-xcheck" hidden>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>&rho;</th>
+                      <th>Setup (threshold 256)</th>
+                      <th class="num">Interactive P95</th>
+                      <th class="num">Gen-Heavy P95</th>
+                      <th class="num">Long-Context P95</th>
+                      <th class="num">Gen tok/s</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>0.85</td>
+                      <td>Gateway FIFO (cap 16)</td>
+                      <td class="num">15.6 s</td>
+                      <td class="num">4.6 s</td>
+                      <td class="num">38.7 s</td>
+                      <td class="num">26.5</td>
+                    </tr>
+                    <tr>
+                      <td>0.85</td>
+                      <td>Gateway SPF (cap 16)</td>
+                      <td class="num">6.7 s</td>
+                      <td class="num">4.0 s</td>
+                      <td class="num">39.7 s</td>
+                      <td class="num">27.0</td>
+                    </tr>
+                    <tr>
+                      <td>0.85</td>
+                      <td>No gateway, vLLM priority</td>
+                      <td class="num">5.1 s</td>
+                      <td class="num">3.9 s</td>
+                      <td class="num">36.6 s</td>
+                      <td class="num">27.0</td>
+                    </tr>
+                    <tr class="row-highlight">
+                      <td>0.85</td>
+                      <td>No gateway, vLLM FCFS</td>
+                      <td class="num delta-good">4.7 s</td>
+                      <td class="num">4.4 s</td>
+                      <td class="num">34.1 s</td>
+                      <td class="num">25.7</td>
+                    </tr>
+                    <tr>
+                      <td>0.95</td>
+                      <td>Gateway FIFO (cap 16)</td>
+                      <td class="num">51.5 s</td>
+                      <td class="num">49.8 s</td>
+                      <td class="num">67.6 s</td>
+                      <td class="num">28.4</td>
+                    </tr>
+                    <tr>
+                      <td>0.95</td>
+                      <td>Gateway SPF (cap 16)</td>
+                      <td class="num">28.4 s</td>
+                      <td class="num">10.5 s</td>
+                      <td class="num">69.9 s</td>
+                      <td class="num">29.0</td>
+                    </tr>
+                    <tr>
+                      <td>0.95</td>
+                      <td>No gateway, vLLM priority</td>
+                      <td class="num">5.8 s</td>
+                      <td class="num">4.9 s</td>
+                      <td class="num">40.9 s</td>
+                      <td class="num">29.7</td>
+                    </tr>
+                    <tr class="row-highlight">
+                      <td>0.95</td>
+                      <td>No gateway, vLLM FCFS</td>
+                      <td class="num delta-good">5.8 s</td>
+                      <td class="num">4.6 s</td>
+                      <td class="num">35.5 s</td>
+                      <td class="num">28.6</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <p class="table-caption">
+                Suites: <code>xcheck-paired</code> and <code>xcheck-control</code> (pooled seeds
+                42&ndash;44). Below capacity, removing the gateway&rsquo;s cap of 16 beats every
+                gateway ordering on every class at equal throughput.
+              </p>
+            </div>
+
+            <div class="tab-panel" id="tbl-overload" role="tabpanel" aria-labelledby="tab-tbl-overload" hidden>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Setup (mixb, &rho; 1.2, seed 2001)</th>
+                      <th class="num">GPU MHz</th>
+                      <th class="num">Interactive P95</th>
+                      <th class="num">Gen-Heavy P95</th>
+                      <th class="num">Long-Context P95</th>
+                      <th class="num">Gen tok/s</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>Gateway FIFO (cap 32)</td>
+                      <td class="num">895</td>
+                      <td class="num">204.5 s</td>
+                      <td class="num">187.5 s</td>
+                      <td class="num">239.6 s</td>
+                      <td class="num">18.2</td>
+                    </tr>
+                    <tr>
+                      <td>Gateway WAAS (w=2, b=32)</td>
+                      <td class="num">923</td>
+                      <td class="num">126.8 s</td>
+                      <td class="num delta-trade">314.7 s</td>
+                      <td class="num">188.5 s</td>
+                      <td class="num">19.5</td>
+                    </tr>
+                    <tr class="row-highlight">
+                      <td>No gateway (vLLM FCFS)</td>
+                      <td class="num">891</td>
+                      <td class="num delta-good">86.5 s</td>
+                      <td class="num delta-good">67.5 s</td>
+                      <td class="num delta-good">184.2 s</td>
+                      <td class="num">20.1</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <p class="table-caption">
+                Suite: <code>paper-01</code> (mixed bursty, &rho; 1.2, seed 2001). Even at the
+                lowest GPU clock of the three runs, sending straight to vLLM beats both gateway
+                policies across every request class.
+              </p>
+            </div>
+
+            <div class="tab-panel" id="tbl-breakdown" role="tabpanel" aria-labelledby="tab-tbl-breakdown" hidden>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Class</th>
+                      <th>Run</th>
+                      <th class="num">Server Wait</th>
+                      <th class="num">Prefill</th>
+                      <th class="num">Decode</th>
+                      <th class="num">E2E Mean</th>
+                      <th class="num">Decode Share</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>128/128</td>
+                      <td>E01, C = 1</td>
+                      <td class="num">0.00 s</td>
+                      <td class="num">0.29 s</td>
+                      <td class="num">6.4 s</td>
+                      <td class="num">6.7 s</td>
+                      <td class="num">96%</td>
+                    </tr>
+                    <tr>
+                      <td>128/128</td>
+                      <td>E02, C = 8</td>
+                      <td class="num">1.90 s</td>
+                      <td class="num">0.33 s</td>
+                      <td class="num">20.5 s</td>
+                      <td class="num">22.7 s</td>
+                      <td class="num">90%</td>
+                    </tr>
+                    <tr>
+                      <td>128/128</td>
+                      <td>E03, C = 32</td>
+                      <td class="num">8.60 s</td>
+                      <td class="num">0.33 s</td>
+                      <td class="num">44.6 s</td>
+                      <td class="num">53.5 s</td>
+                      <td class="num">83%</td>
+                    </tr>
+                    <tr>
+                      <td>1024/128</td>
+                      <td>E04, C = 8</td>
+                      <td class="num">4.44 s</td>
+                      <td class="num">1.93 s</td>
+                      <td class="num">33.0 s</td>
+                      <td class="num">39.3 s</td>
+                      <td class="num">84%</td>
+                    </tr>
+                    <tr>
+                      <td>4096/128</td>
+                      <td>E05, C = 8</td>
+                      <td class="num">11.68 s</td>
+                      <td class="num">7.68 s</td>
+                      <td class="num">70.9 s</td>
+                      <td class="num">90.3 s</td>
+                      <td class="num">79%</td>
+                    </tr>
+                    <tr>
+                      <td>1024/512</td>
+                      <td>E06, C = 8</td>
+                      <td class="num">4.20 s</td>
+                      <td class="num">1.93 s</td>
+                      <td class="num">96.3 s</td>
+                      <td class="num">102.5 s</td>
+                      <td class="num">94%</td>
+                    </tr>
+                    <tr>
+                      <td>interactive</td>
+                      <td>profile-mixed</td>
+                      <td class="num">4.10 s</td>
+                      <td class="num">0.67 s</td>
+                      <td class="num">45.9 s</td>
+                      <td class="num">50.6 s</td>
+                      <td class="num">91%</td>
+                    </tr>
+                    <tr>
+                      <td>long_context</td>
+                      <td>profile-mixed</td>
+                      <td class="num">4.28 s</td>
+                      <td class="num">6.77 s</td>
+                      <td class="num">55.9 s</td>
+                      <td class="num">66.9 s</td>
+                      <td class="num">84%</td>
+                    </tr>
+                    <tr>
+                      <td>generation_heavy</td>
+                      <td>profile-mixed</td>
+                      <td class="num">2.36 s</td>
+                      <td class="num">0.56 s</td>
+                      <td class="num">184.8 s</td>
+                      <td class="num">187.7 s</td>
+                      <td class="num">98%</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+              <p class="table-caption">
+                Source: <code>docs/findings/where-the-time-goes.md</code> (<code>breakdown.py</code>).
+                Decode dominates end-to-end latency for every class; schedulers can only reshape
+                TTFT (wait + prefill).
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 5: Methodology & Systems Engineering Rigor -->
+    <section class="section" id="methodology">
+      <div class="container">
+        <div class="section-header">
+          <p class="section-kicker">05 &middot; Methodology</p>
+          <h2>Built Like a Scientific Instrument</h2>
+          <p class="section-lead">
+            A negative result is only convincing if the harness itself cannot lie. LLMServeLab
+            enforces strict provenance, thermal, and statistical gates in code.
+          </p>
+        </div>
+
+        <div class="rigor-grid">
+          <article class="rigor-card">
+            <h3>Reportability Gates</h3>
+            <p>
+              <code>Run.reportable</code> rejects any run not on <code>vllm-metal</code>, from a
+              dirty git tree, with &gt;1% failed requests, thermal drift &gt;10%, Mac sleep
+              &gt;1 s, or battery power. Failed machine checks auto-rerun in suites.
+            </p>
+          </article>
+          <article class="rigor-card">
+            <h3>&plusmn;15 MHz Clock Matching</h3>
+            <p>
+              The thermal probe checks drift <em>within</em> a run, not <em>between</em> two runs.
+              Every pair compares mean GPU clock from <code>powermetrics</code>; gaps &gt;15 MHz
+              are flagged and drawn hollow on the headline figure.
+            </p>
+          </article>
+          <article class="rigor-card">
+            <h3>Paired Blocks &amp; Bootstrap CIs</h3>
+            <p>
+              Setups run back to back within each <code>(seed, workload, &rho;)</code> block in
+              alternating order to balance drift. Percentile differences carry 10,000-resample
+              bootstrap 95% CIs (fixed seed, &ge;20 requests per side).
+            </p>
+          </article>
+          <article class="rigor-card">
+            <h3>3 Synchronized Samplers</h3>
+            <p>
+              One monotonic <code>RunClock</code> timestamps every request, chunk, NVML GPU sample
+              (10 Hz), vLLM Prometheus <code>/metrics</code> scrape (2 Hz), and macOS
+              <code>powermetrics</code> plist (2 Hz) in Parquet.
+            </p>
+          </article>
+          <article class="rigor-card">
+            <h3>Continuous-Batching Simulator</h3>
+            <p>
+              <code>ContinuousBatchEngine</code> mimics decode-first step budgets, chunked
+              prefill, KV limits, preemption by recompute, and Prometheus <code>/metrics</code>
+              so the entire 78-point pipeline runs on CPU in ~15 minutes.
+            </p>
+          </article>
+          <article class="rigor-card">
+            <h3>Zero-Retry &amp; Strict CI</h3>
+            <p>
+              Streaming SSE client never retries, probes for prefix caching before every run, and
+              validates exact output length against <code>usage</code>. Backed by ~590 tests,
+              strict <code>mypy</code>, <code>ruff</code>, and byte-identical report builds.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 6: Reproduce, Paper & Citation -->
+    <section class="section section-alt" id="reproduce">
+      <div class="container">
+        <div class="section-header">
+          <p class="section-kicker">06 &middot; Reproduce &amp; Cite</p>
+          <h2>Run It Yourself</h2>
+          <p class="section-lead">
+            Verify the whole pipeline on a CPU laptop, benchmark your own local model server in
+            15 minutes, or reproduce the full Mac measurement matrix.
+          </p>
+        </div>
+
+        <div class="tab-group" data-tabs="reproduce">
+          <div class="tab-list" role="tablist" aria-label="Reproduction options">
+            <button type="button" class="tab-btn is-active" role="tab" aria-selected="true" aria-controls="rep-mock" id="tab-rep-mock">CPU Mock (~15 min)</button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="rep-local" id="tab-rep-local">Your Own Local Model</button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="rep-full" id="tab-rep-full">Full Paper Run (~54 h)</button>
+          </div>
+
+          <div class="tab-panel is-active" id="rep-mock" role="tabpanel" aria-labelledby="tab-rep-mock">
+            <div class="code-card">
+              <div class="code-head">
+                <span>No GPU or model required &middot; runs the built-in ContinuousBatchEngine</span>
+                <button type="button" class="copy-btn" data-copy-target="code-mock">Copy</button>
+              </div>
+              <pre><code id="code-mock">git clone https://github.com/vedantpople4/llmservelab &amp;&amp; cd llmservelab
+uv sync --extra dev --extra mock
+make reproduce-mock          # report + figures in results/mock/report/</code></pre>
+            </div>
+          </div>
+
+          <div class="tab-panel" id="rep-local" role="tabpanel" aria-labelledby="tab-rep-local" hidden>
+            <div class="code-card">
+              <div class="code-head">
+                <span>Compare FIFO, WAAS, and no gateway on Ollama, LM Studio, llama.cpp, MLX, or vLLM</span>
+                <button type="button" class="copy-btn" data-copy-target="code-local">Copy</button>
+              </div>
+              <pre><code id="code-local">OLLAMA_NUM_PARALLEL=4 ollama serve &amp;
+ollama pull qwen2.5:1.5b
+uv run llmserve try --kind ollama --endpoint http://localhost:11434/v1 --model qwen2.5:1.5b</code></pre>
+            </div>
+          </div>
+
+          <div class="tab-panel" id="rep-full" role="tabpanel" aria-labelledby="tab-rep-full" hidden>
+            <div class="code-card">
+              <div class="code-head">
+                <span>Apple-silicon Mac (24 GB) on AC power running vllm-metal 0.31.0</span>
+                <button type="button" class="copy-btn" data-copy-target="code-full">Copy</button>
+              </div>
+              <pre><code id="code-full">caffeinate -is scripts/run_paper01.sh   # pauses on battery or GPU apps
+make reproduce                          # builds docs/reports/ + figures
+make paper                              # compiles paper/main.pdf</code></pre>
+            </div>
+          </div>
+        </div>
+
+        <div class="cite-grid">
+          <div class="resource-card">
+            <h3>Artifacts &amp; Open Data</h3>
+            <ul class="resource-list">
+              <li>
+                <a href="assets/paper.pdf" target="_blank" rel="noopener">
+                  <strong>Paper PDF (10 pages)</strong>
+                  <span>Admission Order Is Not the Lever &nearr;</span>
+                </a>
+              </li>
+              <li>
+                <a href="https://github.com/vedantpople4/llmservelab" target="_blank" rel="noopener">
+                  <strong>Source Repository</strong>
+                  <span>github.com/vedantpople4/llmservelab &nearr;</span>
+                </a>
+              </li>
+              <li>
+                <a href="https://github.com/vedantpople4/llmservelab/releases/tag/results-2026-12-20" target="_blank" rel="noopener">
+                  <strong>Raw Run Archive (385 MB)</strong>
+                  <span>results-2026-12-20 GitHub release &nearr;</span>
+                </a>
+              </li>
+              <li>
+                <a href="https://github.com/vedantpople4/llmservelab/blob/main/results/summaries/index.csv" target="_blank" rel="noopener">
+                  <strong>Committed Run Summaries</strong>
+                  <span>All 375 reportable runs indexed &nearr;</span>
+                </a>
+              </li>
+            </ul>
+          </div>
+
+          <div class="code-card bibtex-card">
+            <div class="code-head">
+              <span>BibTeX Citation</span>
+              <button type="button" class="copy-btn" data-copy-target="code-bib">Copy</button>
+            </div>
+            <pre><code id="code-bib">@misc{llmservelab2026,
+  title  = {Admission Order Is Not the Lever: Workload-Aware
+            Request Scheduling in Front of vLLM on a Fanless Laptop GPU},
+  author = {Pople, Vedant},
+  year   = {2026},
+  month  = dec,
+  url    = {https://github.com/vedantpople4/llmservelab}
+}</code></pre>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p>
+        <strong>LLMServeLab</strong> &middot; Code licensed under
+        <a href="https://github.com/vedantpople4/llmservelab/blob/main/LICENSE" target="_blank" rel="noopener">MIT</a>.
+        Azure LLM inference trace windows from the
+        <a href="https://github.com/Azure/AzurePublicDataset" target="_blank" rel="noopener">Azure Public Dataset</a>
+        (CC BY 4.0).
+      </p>
+      <p class="muted">
+        <a href="#top">Back to top &uarr;</a>
+      </p>
+    </div>
+  </footer>
+
+  <!-- Lightbox Modal -->
+  <div class="lightbox" id="lightbox" role="dialog" aria-modal="true" aria-hidden="true" aria-label="Enlarged figure view">
+    <div class="lightbox-backdrop" id="lightboxBackdrop"></div>
+    <div class="lightbox-dialog">
+      <button type="button" class="lightbox-close" id="lightboxClose" aria-label="Close enlarged figure">&times;</button>
+      <div class="lightbox-frame">
+        <img id="lightboxImg" src="" alt="" />
+      </div>
+      <p class="lightbox-caption" id="lightboxCaption"></p>
+    </div>
+  </div>
+
+  <script src="app.js" defer></script>
+</body>
+</html>
