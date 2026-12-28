@@ -52,6 +52,11 @@ def uv_lock_hash(cwd: Path = _REPO_ROOT) -> str | None:
     return hashlib.sha256(lock.read_bytes()).hexdigest()
 
 
+def _text(value: str | bytes) -> str:
+    """NVML strings: `str` from nvidia-ml-py >= 12, `bytes` from older bindings."""
+    return value.decode(errors="replace") if isinstance(value, bytes) else value
+
+
 def gpu_info() -> dict[str, Any]:
     """GPU name/UUID/driver/CUDA from NVML; all-null when NVML or the GPU is absent."""
     info: dict[str, Any] = {"name": None, "uuid": None, "driver": None, "cuda": None}
@@ -62,9 +67,9 @@ def gpu_info() -> dict[str, Any]:
     try:
         pynvml.nvmlInit()
         handle = pynvml.nvmlDeviceGetHandleByIndex(0)
-        info["name"] = pynvml.nvmlDeviceGetName(handle).decode(errors="replace")
-        info["uuid"] = pynvml.nvmlDeviceGetUUID(handle).decode(errors="replace")
-        info["driver"] = pynvml.nvmlSystemGetDriverVersion().decode(errors="replace")
+        info["name"] = _text(pynvml.nvmlDeviceGetName(handle))
+        info["uuid"] = _text(pynvml.nvmlDeviceGetUUID(handle))
+        info["driver"] = _text(pynvml.nvmlSystemGetDriverVersion())
         cuda = pynvml.nvmlSystemGetCudaDriverVersion_v2()
         info["cuda"] = f"{cuda // 1000}.{(cuda % 1000) // 10}"
     except Exception:  # NVML errors mean "cannot tell", not "no GPU"
