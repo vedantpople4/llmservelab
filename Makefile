@@ -15,3 +15,10 @@ paper-figures:
 
 paper:
 	cd paper && latexmk -pdf -interaction=nonstopmode main.tex
+
+# Refresh static landing-page assets from the built paper and figures.
+.PHONY: site-sync
+site-sync:
+	mkdir -p site/assets/figures
+	cp paper/figures/*.png site/assets/figures/
+	cp paper/main.pdf site/assets/paper.pdf
