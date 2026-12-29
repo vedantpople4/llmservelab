@@ -31,23 +31,30 @@ SKU in its own Drive directory (default: `MyDrive/llmservelab/results_l4/`).
 ## Recommended session order
 
 1. **Calibration (Section 5):** Set `RUN_CALIBRATION = True`. Runs `prompt_length` and
-   `concurrency_p128`, then generates `results_l4/report/cost_model.json` via
-   `llmserve report --backend vllm`.
-2. **Capacity sweeps (Section 6):** Set `SUITE` to each L4-calibrated capacity suite under
+   `concurrency_p128` point-by-point via `run_next_points()`, then rebuilds
+   `results_l4/report/cost_model.json` via `llmserve report --backend vllm`.
+2. **Capacity sweeps (Section 6c):** Run each L4-calibrated capacity suite under
    `configs/cuda/suites/` (keeping `CUDA_SETS` enabled):
-   - `configs/cuda/suites/capacity_interactive.yaml` (1.5–7.0 req/s)
    - `configs/cuda/suites/capacity_mixed.yaml` (0.6–3.5 req/s)
+   - `configs/cuda/suites/capacity_interactive.yaml` (1.5–7.0 req/s)
    - `configs/cuda/suites/capacity_long_context_heavy.yaml` (0.4–2.0 req/s)
    - `configs/cuda/suites/capacity_generation_heavy.yaml` (0.5–2.2 req/s)
    - `configs/cuda/suites/capacity_azure_conv.yaml` (0.5–3.0 req/s)
-   Record the measured L4 capacities reported in `results_l4/report/baseline.md`.
-3. **Matrix & Azure trace (Section 6):**
-   - `experiments/paper_01.yaml` (72 points; update capacities/scale first for the L4 or pass
-     per-workload `--only` subsets)
-   - `experiments/paper_01_trace.yaml` (6 points)
-4. **KV pressure (optional, restart server per pool size):**
-   - `configs/suites/kv_pressure.yaml` (pass `GPU_MEM_UTIL` matching each pool group: `0.5`,
-     `0.45`, `0.4`)
+   Run **Section 6d** (`rebuild_report()`) and enter the measured capacities under
+   `## Capacity (ρ = 1)` into `L4_CAP` in **Section 0**. Sections 7–10 refuse to run until their
+   required `L4_CAP` keys are set, preventing M5 Mac rates from accidentally running on L4.
+3. **H2 head-of-line blocking (Section 7):** Runs `h2_interactive.yaml` and `h2_mixed.yaml` at
+   `ρ = 0.85` using `L4_CAP`.
+4. **Core matrix (Section 8, 72 points):** Four per-workload mini-cells for
+   `experiments/paper_01.yaml` (`interactive`, `lch`, `gh`, and bursty `mixb`), scaling each
+   workload with `L4_CAP` and overriding `mixb` with the full `load.arrival` bursty JSON subtree.
+5. **Azure conversation trace (Section 9, 6 points):** Two mini-cells (`steady`, `bursty`) for
+   `experiments/paper_01_trace.yaml`, scaling `time_scale` by `L4_CAP["azure_conv"] / 0.1`.
+6. **KV pressure — H6 (Section 10, 36 points):** Three mini-cells (`kv050`, `kv040`, `kv045`) for
+   `configs/suites/kv_pressure.yaml`. Each cell calls `start_vllm(gpu_mem_util=...)` to safely
+   restart vLLM only when the active pool size differs.
+7. **Final report & cleanup (Section 11):** Calls `rebuild_report()`, prints `timings.jsonl`, and
+   persists logs to Drive.
 
 ## Report & NVML clock matching
 
@@ -69,21 +76,26 @@ With `--backend vllm`:
 ## Avoiding Colab disconnects
 
 Long multi-point suite cells are more vulnerable to Colab GPU idle timeouts and silent stalls.
-Section 6 of [`notebooks/colab_pro.ipynb`](../../notebooks/colab_pro.ipynb) splits execution into
-small, resumable cells:
+[`notebooks/colab_pro.ipynb`](../../notebooks/colab_pro.ipynb) splits the entire study into small,
+resumable cells:
 
 - **30-second heartbeat:** `run()` starts a background `heartbeat_thread()` that prints UTC time,
   elapsed minutes, `nvidia-smi` (GPU %, temperature °C, SM MHz), and live vLLM `/metrics`
   (`run`, `wait`, `kv%`) every 30 seconds so you can immediately tell whether a point is making
   progress or stalled.
-- **`MAX_POINTS` (default `2`):** `run_next_points(suite_path, max_points=MAX_POINTS)` checks
-  `http://127.0.0.1:8000/health`, reads pending labels via `llmserve suite --plan`, and executes
-  each point individually via `--only <label>`, saving logs to Drive after every single point.
-  Set `MAX_POINTS = 1` if a connection is particularly flaky.
-- **Per-suite mini-cells:** Section 6c gives each of the five L4 capacity suites its own cell;
-  re-running any cell resumes from the next pending point.
-- **Live Health & Progress Check (Section 6a):** Prints a one-glance GPU/vLLM snapshot and the
-  `done` / `pending` counts across all five L4 capacity suites without starting a measurement.
+- **`start_vllm()` safe restarts:** Reuses an already-healthy server when `gpu_memory_utilization`
+  matches, and cleanly terminates any stale `vllm serve` process before restarting for Section 10
+  KV-pool sweeps (`0.50`, `0.40`, `0.45`).
+- **`MAX_POINTS` (default `2`):** `run_next_points(...)` checks `http://127.0.0.1:8000/health`
+  and the active `gpu_memory_utilization`, reads pending labels via `llmserve suite --plan`, and
+  executes each point individually via `--only <label>`, saving logs to Drive after every single
+  point. Set `MAX_POINTS = 1` if a connection is particularly flaky.
+- **Automatic L4 cost model for WAAS:** Sections 8–10 inject
+  `configs/cost_models/l4_qwen7b_awq.json` on `-waas` points only (matching `--plan` hashes so
+  resuming always skips completed `-waas` runs) while leaving `-fifo` and `-none` points untouched.
+- **Live health & progress dashboard (Section 6a):** Prints a one-glance GPU/vLLM snapshot,
+  active `gpu_memory_utilization`, and `done` / `pending` counts across all 5 L4 capacity suites
+  plus Sections 7–10 whenever their `L4_CAP` entries are set.
 
 ## Session discipline
 
