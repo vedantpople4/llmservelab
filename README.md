@@ -50,7 +50,7 @@ All figures are interactive P95 TTFT unless stated. Every number is rebuilt from
   - WAAS: interactive P95 205 s → 127 s, but generation-heavy P95 188 s → 315 s
   - No gateway: 87 s and 68 s, better on both
 - **KV pressure dominates scheduling.** A 19.5k-token KV pool with 40% long-context requests
-  causes about 250 preemptions per run and a P95 above 4 minutes under every setup.
+  causes about 240 preemptions per run and a P95 above 4 minutes under every setup.
 - **The GPU clock confounds laptop benchmarks.** The fanless Air's sustained GPU clock varied
   from 649 to 1237 MHz between runs. A 90 MHz drop turned a 12 s tail into 117 s. Every apparent
   scheduler effect in the final matrix traced to a clock gap.
@@ -58,6 +58,8 @@ All figures are interactive P95 TTFT unless stated. Every number is rebuilt from
 ## Hypotheses
 
 Each rule was fixed in `llmserve/analysis/hypotheses.py` before the runs it judges, except H6.
+Seed pairing was added afterwards. If a machine check rejects one run of a WAAS and FIFO pair, its
+partner is left out too.
 
 | ID | Claim | Verdict |
 |---|---|---|
@@ -110,8 +112,8 @@ Each rule was fixed in `llmserve/analysis/hypotheses.py` before the runs it judg
   requests a lower P95 TTFT than FIFO while keeping at least 95% of FIFO's generated tok/s.
 - **Verdict.** Inconclusive.
 - **Evidence.**
-  - ρ 0.85: +0.37 s (CI −0.55 to +1.28 s)
-  - ρ 0.95: −0.49 s (CI −4.28 to +2.13 s)
+  - ρ 0.85: +0.05 s (CI −0.97 to +1.19 s), 4 seed pairs
+  - ρ 0.95: −0.49 s (CI −4.28 to +2.13 s), 5 seed pairs
   - Throughput above 99% of FIFO's
   - `paper_01`: within ±6% of FIFO in all 5 clock-matched cells, every CI across zero
 - **Suites.** `eval-mixed`, `paper-01`.
@@ -122,9 +124,9 @@ Each rule was fixed in `llmserve/analysis/hypotheses.py` before the runs it judg
   long-context share.
 - **Verdict.** Inconclusive. The rule was written after the data.
 - **Evidence.**
-  - Pool 0.5 → 0.4 with a 25% → 40% long-context share takes P95 from 5 s to 606 s and
-    preemptions from 0 to 250 per run.
-  - WAAS beats FIFO in 5 of 12 cells, with no trend in pool size or share.
+  - Pool 0.5 → 0.4 with a 25% → 40% long-context share takes P95 from 5 s to 542 s and
+    preemptions from 0 to about 240 per run.
+  - WAAS beats FIFO in 5 of 11 seed pairs, with no trend in pool size or share.
 - **Suite.** `kv-pressure`.
 
 ## Requirements

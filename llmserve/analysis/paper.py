@@ -93,11 +93,15 @@ def cell_requests(cells: list[PaperCell]) -> pd.DataFrame:
 
 
 def headline_table(cells: list[PaperCell], cls: str, q: float) -> pd.DataFrame:
-    """Per (workload, panel) with WAAS and FIFO: `cls` TTFT P`q` of each, pooled over seeds, the
-    bootstrap CI of WAAS minus FIFO, WAAS's generated tok/s over FIFO's, and the largest GPU
-    clock gap between a seed's WAAS and FIFO runs (`matched` when no gap exceeds `MATCHED_MHZ`;
-    the fanless Mac's clock moves a tail more than the scheduler does). Cells with fewer than
-    `H2_MIN_SAMPLES` requests per setup are left out."""
+    """Per (workload, panel) with WAAS and FIFO: `cls` TTFT P`q` of each, pooled over the seeds
+    that have both runs, the bootstrap CI of WAAS minus FIFO, WAAS's generated tok/s over
+    FIFO's, and the largest GPU clock gap between a seed's WAAS and FIFO runs (`matched` when no
+    gap exceeds `MATCHED_MHZ`; the fanless Mac's clock moves a tail more than the scheduler
+    does). Cells with fewer than `H2_MIN_SAMPLES` requests per setup are left out."""
+    setups: dict[tuple[str, float | str, int], set[str]] = {}
+    for c in cells:
+        setups.setdefault((c.workload, c.panel, c.seed), set()).add(c.setup)
+    cells = [c for c in cells if {"waas", "fifo"} <= setups[(c.workload, c.panel, c.seed)]]
     requests = cell_requests(cells)
     if requests.empty:
         return pd.DataFrame()

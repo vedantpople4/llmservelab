@@ -109,6 +109,18 @@ def test_headline_pools_seeds_and_compares_waas_with_fifo() -> None:
     np.testing.assert_allclose(table["throughput_ratio"], 0.98)
 
 
+def test_headline_drops_a_seed_whose_partner_run_is_missing() -> None:
+    runs = {
+        "s0-gh-rho050-fifo": FakeRun(2000, {"interactive": 1.0}, 100.0),
+        "s0-gh-rho050-waas": FakeRun(2000, {"interactive": 1.0}, 100.0),
+        "s1-gh-rho050-waas": FakeRun(2001, {"interactive": 9.0}, 10.0),
+    }
+    table = paper.headline_table(paper.paper_cells(suite_of("x", runs)), "interactive", 95)
+    assert table["n_waas"].tolist() == table["n_fifo"].tolist() == [40]
+    np.testing.assert_allclose(table["diff_s"], 0.0)
+    np.testing.assert_allclose(table["throughput_ratio"], 1.0)
+
+
 def test_headline_marks_cells_whose_clocks_differ_as_unmatched() -> None:
     runs = {}
     for rho, waas_mhz in (("050", 1010.0), ("120", 1080.0)):

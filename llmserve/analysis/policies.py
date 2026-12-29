@@ -23,6 +23,7 @@ every policy is binned by the same edges.
 
 from __future__ import annotations
 
+from collections.abc import Callable, Hashable
 from dataclasses import dataclass
 
 import numpy as np
@@ -87,6 +88,26 @@ def cells(suite: SuiteRuns) -> list[Cell]:
             continue
         out.append(Cell(policy_of(point.run), float(rho), cfg.seed, point.run))
     return sorted(out, key=lambda c: (c.rho, _policy_rank(c.policy), c.seed))
+
+
+def complete_pairs(
+    suite: SuiteRuns,
+    pair: tuple[str, str],
+    block: Callable[[Cell], Hashable] = lambda c: (c.rho, c.seed),
+) -> SuiteRuns:
+    """`suite` without the runs of the two schedulers in `pair` whose partner is missing from
+    their block. A machine check can reject one run of a pair; pooling the survivor would
+    compare different seeds. Other policies are kept."""
+    present: dict[Hashable, set[str]] = {}
+    all_cells = cells(suite)
+    for c in all_cells:
+        present.setdefault(block(c), set()).add(split_policy(c.policy)[0])
+    alone = {
+        c.run.path
+        for c in all_cells
+        if split_policy(c.policy)[0] in pair and not present[block(c)].issuperset(pair)
+    }
+    return suite.keep(lambda run: run.path not in alone)
 
 
 def split_policy(policy: str) -> tuple[str, str, int]:

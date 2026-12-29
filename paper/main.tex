@@ -188,7 +188,8 @@ Statistics use requests arriving in the steady window, which trims a warm-up and
 \paragraph{Pairing and statistics.} Setups being compared run back to back within a
 (seed, workload, $\rho$) block, in an order that alternates between blocks. Percentile
 differences get a bootstrap 95\% CI (10{,}000 resamples) over requests pooled across seeds, and a
-comparison needs at least 20 requests per side. Hypothesis rules were fixed before the runs they
+comparison needs at least 20 requests per side. A seed counts only if both of its runs are
+reportable. Hypothesis rules were fixed before the runs they
 judge, except H6's, which we note.
 
 \paragraph{Reportability.} A run enters a report only if it ran on vllm-metal from a clean git
@@ -214,8 +215,8 @@ H1: throughput plateaus and P99 TTFT knees with concurrency & Refuted, caveat & 
 H2: short requests see a worse tail in a mixed workload & Supported & 15.3\,s mixed vs 2.7\,s homogeneous at equal load (CI of difference $+10.4$ to $+13.6$\,s) \\
 H3: prefill time fits prompt length & Supported & $R^2 = 0.999$ \\
 H4: SPF beats FIFO at $\rho \ge 0.8$ & Inconclusive & \rhoval{0.8}: 33.3 to 14.8\,s (CI $-35.6$ to $-4.3$); \rhoval{0.95}: 27.1 to 22.8\,s (CI $-13.1$ to $+1.3$) \\
-H5: WAAS beats FIFO at no throughput cost & Inconclusive & Held-out seeds: $+0.37$\,s at \rhoval{0.85}, $-0.49$\,s at \rhoval{0.95} (CI $-4.28$ to $+2.13$); throughput within 1\% \\
-H6: WAAS gain grows with KV pressure & Inconclusive (rule post hoc) & WAAS below FIFO in 5 of 12 cells, no trend \\
+H5: WAAS beats FIFO at no throughput cost & Inconclusive & Held-out seeds: $+0.05$\,s at \rhoval{0.85}, $-0.49$\,s at \rhoval{0.95} (CI $-4.28$ to $+2.13$); throughput within 1\% \\
+H6: WAAS gain grows with KV pressure & Inconclusive (rule post hoc) & WAAS below FIFO in 5 of 11 seed pairs, no trend \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -272,7 +273,8 @@ $\rho$ & Setup & Interactive & Gen.-heavy & Long-context & Gen.\ tok/s \\
 \subsection{WAAS on held-out seeds (H5)}
 
 On five held-out seeds, mixed workload, cap 16, WAAS ($w = 2$) against FIFO gave an interactive
-P95 of 4.93 against 4.56\,s at \rhoval{0.85} ($+0.37$\,s, CI $-0.55$ to $+1.28$) and 7.73
+P95 of 4.25 against 4.21\,s at \rhoval{0.85} ($+0.05$\,s, CI $-0.97$ to $+1.19$; four seeds,
+because one WAAS run was on battery power) and 7.73
 against 8.22\,s at \rhoval{0.95} ($-0.49$\,s, CI $-4.28$ to $+2.13$), with throughput above 99\%
 of FIFO's. No CI excludes zero, and the \rhoval{0.95} interval does not exclude a 10\% gain,
 so H5 is inconclusive. WAAS helped on the two seeds where FIFO's tail reached 12\,s and was flat
@@ -335,16 +337,17 @@ Azure LLM inference trace 2023 (conversation), replayed at \rhoval{0.85}, one se
 
 \subsection{KV pressure (H6)}
 
-Shrinking the KV pool to 19.5k tokens with 40\% long-context requests drove 250 preemptions per
+Shrinking the KV pool to 19.5k tokens with 40\% long-context requests drove about 240 preemptions per
 run and interactive P95 above four minutes under every setup. WAAS gained nothing that grows with
-pressure (Figure~\ref{fig:h6}): it is below FIFO in 5 of 12 (pool, share, seed) cells and above
-in 7. H6's rule was written after the runs, so its verdict is weaker than H5's.
+pressure (Figure~\ref{fig:h6}): it is below FIFO in 5 of the 11 complete
+(pool, share, seed) pairs and above in 6. H6's rule was written after the runs, so its verdict is weaker than H5's.
 
 \begin{figure}[t]
 \centering
 \includegraphics[width=0.55\linewidth]{h6-gain-vs-pressure.png}
 \caption{WAAS minus FIFO interactive P95 TTFT as a percent of FIFO, by KV pool and long-context
-share, pooled over two seeds. Blue would be a WAAS gain.}
+share, pooled over two seeds. Blue is a WAAS gain. The cell at pool 0.4 and share 0.4 has one
+seed, because the other seed's FIFO run failed the thermal check.}
 \label{fig:h6}
 \end{figure}
 
@@ -394,8 +397,9 @@ so how much a better estimate would help is unmeasured.
 prefill interleaving, which is where the lever appears to be.
 \item \textbf{Clock confound and seeds.} Two seeds per matrix cell, and only 5 of 12 headline
 cells clock-matched. None of the mixed-bursty cells is matched, so its result is unresolved.
-\item \textbf{Post-hoc rules.} H6's rule and the capacity rule's slowdown form were written or
-amended after seeing data. Both changes are recorded with their reasons.
+\item \textbf{Post-hoc rules.} Dropping a seed when either of its runs is rejected was added
+after the runs, and changed neither H5's nor H6's verdict. H6's rule and the capacity rule's slowdown form were written or
+amended after seeing data. These changes are recorded with their reasons.
 \end{itemize}
 
 \section{Related Work}
