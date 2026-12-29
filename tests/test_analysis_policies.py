@@ -18,6 +18,7 @@ from llmserve.analysis.policies import (
     cells,
     choose_cap,
     class_ttft,
+    gpu_mhz,
     interference,
     matrix_requests,
     measured,
@@ -258,3 +259,29 @@ def test_paired_compares_each_run_with_the_baseline_at_its_seed(
     assert list(table["gpu_mhz"].iloc[:2]) == [1000.0, 1030.0]
     assert list(table["mhz_gap"].iloc[:2]) == [0.0, 30.0]
     assert np.isnan(table["mhz_gap"].iloc[2])
+
+
+def test_gpu_mhz_falls_back_to_nvml_sm_clock_without_power_parquet(
+    run_factory: RunFactory,
+) -> None:
+    from llmserve.metrics.gpu import GpuSample
+
+    run = run_factory(experiment_config(repetitions=1))
+    assert np.isnan(gpu_mhz(run))
+    (rep,) = run.rep_dirs()
+    samples = [
+        GpuSample(
+            t_ns=t * 1_000_000_000,
+            gpu_idx=0,
+            util_pct=70.0,
+            mem_used=8e9,
+            mem_total=24e9,
+            power_w=55.0,
+            temp_c=62.0,
+            sm_clock=clk,
+            mem_clock=6251.0,
+        )
+        for t, clk in ((1, 1800.0), (2, 1860.0))
+    ]
+    storage.write_gpu(rep / "gpu.parquet", samples)
+    assert gpu_mhz(run) == pytest.approx(1830.0)

@@ -60,17 +60,21 @@ class Run:
     def experiment(self) -> str:
         return self.config.experiment
 
-    @property
-    def unreportable_reasons(self) -> list[str]:
-        """Why this run may not appear in a report; empty exactly when it may."""
+    def reasons_for(self, measurement_kind: str = MEASUREMENT_KIND) -> list[str]:
+        """Why this run may not appear in a report targeting `measurement_kind`; empty when ok."""
         reasons = []
-        if self.config.server.kind != MEASUREMENT_KIND:
-            reasons.append(f"server.kind is {self.config.server.kind}, not {MEASUREMENT_KIND}")
+        if self.config.server.kind != measurement_kind:
+            reasons.append(f"server.kind is {self.config.server.kind}, not {measurement_kind}")
         if self.metadata.get("git_dirty") is not False:
             reasons.append("git tree dirty or unknown")
         if self.summary["invalid"]:
             reasons.append("summary invalid (> 1% failed requests)")
         return reasons + self.machine_reasons
+
+    @property
+    def unreportable_reasons(self) -> list[str]:
+        """Why this run may not appear in a report; empty exactly when it may."""
+        return self.reasons_for(MEASUREMENT_KIND)
 
     @property
     def machine_reasons(self) -> list[str]:
@@ -171,6 +175,10 @@ class Run:
         """`/metrics` samples of every rep with `rep` and `t_s` (seconds on the run clock);
         empty when the server sampler never ran."""
         return self._samples("server.parquet")
+
+    def gpu(self) -> pd.DataFrame:
+        """NVML samples of every rep with `rep` and `t_s`; empty without `gpu.parquet`."""
+        return self._samples("gpu.parquet")
 
     def power(self) -> pd.DataFrame:
         """`powermetrics` samples of every rep, like `server()`; empty off macOS or without the

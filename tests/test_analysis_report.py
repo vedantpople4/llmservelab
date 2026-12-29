@@ -360,3 +360,52 @@ def test_breakdown_section_needs_the_prefill_fit(run_factory: Any, tmp_path: Pat
     run_factory(experiment_config(experiment="e01", repetitions=1))
     md = build_report(tmp_path / "results", tmp_path / "dev", dev=True).read_text()
     assert "Needs the H3 prefill fit: run the prompt-length suite." in md
+
+
+def test_build_report_backend_selects_cuda_vllm_runs(tmp_path: Path) -> None:
+    root = tmp_path / "results"
+    for exp, kind in (("e01", "vllm"), ("e02", "vllm-metal")):
+        run_dir = root / exp / "20261228T000000Z-aaaaaaaa-bbbbbbb"
+        run_dir.mkdir(parents=True)
+        (run_dir / "config.resolved.yaml").write_text(
+            f"schema_version: 1\nexperiment: {exp}\nseed: 1\n"
+            f"server: {{kind: {kind}, endpoint: 'http://x/v1', model: m}}\n"
+            "load: {mode: closed, concurrency: 1, requests: 1}\n"
+            "workload: {classes: [{name: c, prompt: {distribution: fixed, tokens: 1},"
+            " output: {distribution: fixed, tokens: 1}}]}\n"
+        )
+        (run_dir / "metadata.json").write_text(json.dumps({"git_dirty": False}))
+        rep_summary = {
+            "rep": 0,
+            "n_requests": 1,
+            "n_ok": 1,
+            "n_failed": 0,
+            "success_rate": 1.0,
+            "invalid": False,
+            "window": {"mode": "closed", "start_s": 0.0, "end_s": 1.0, "length_s": 1.0},
+            "throughput": {"gen_toks_s": 20.0},
+            "latency": {
+                "ttft_s": {"p50": 0.1, "p99": 0.2},
+                "tpot_s": {"p50": 0.02, "p99": 0.03},
+            },
+        }
+        (run_dir / "summary.json").write_text(
+            json.dumps(
+                {
+                    "repetitions": 1,
+                    "invalid": False,
+                    "success_rate": {"mean": 1.0},
+                    "throughput": {"gen_toks_s": {"mean": 20.0}},
+                    "latency": {
+                        "ttft_s": {"p50": {"mean": 0.1}, "p99": {"mean": 0.2}},
+                        "tpot_s": {"p50": {"mean": 0.02}},
+                    },
+                    "per_rep": [rep_summary],
+                }
+            )
+        )
+    md = build_report(root, tmp_path / "cuda_report", backend="vllm").read_text()
+    assert DEV_BANNER not in md
+    assert "| e01 | closed C=1 | c | 1 | yes |" in md
+    assert "| e02 | — | — | — | — | Not yet run" in md
+    assert "server.kind is vllm-metal, not vllm" in md
