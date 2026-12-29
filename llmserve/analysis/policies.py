@@ -184,8 +184,16 @@ def policy_summary(suite: SuiteRuns) -> pd.DataFrame:
 
 
 def gpu_mhz(run: Run) -> float:
+    """Mean GPU clock (MHz): macOS `powermetrics` when present, else NVML `sm_clock`."""
     power = profile(run).power
-    return power.gpu_freq_mhz if power else float("nan")
+    if power is not None:
+        return power.gpu_freq_mhz
+    gpu = run.gpu()
+    if not gpu.empty and "sm_clock" in gpu:
+        clocks = gpu["sm_clock"].dropna()
+        if not clocks.empty:
+            return float(clocks.mean())
+    return float("nan")
 
 
 # The fanless Air's sustained GPU clock varies ~890 to 1100 MHz run to run, enough to move a

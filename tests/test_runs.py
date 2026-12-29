@@ -55,16 +55,17 @@ def test_mock_runs_are_never_reportable(run_factory: RunFactory) -> None:
 def _written_run(
     root: Path,
     *,
+    kind: str = "vllm-metal",
     dirty: bool = False,
     invalid: bool = False,
     tpots: tuple[float, ...] = (),
     metadata: dict[str, Any] | None = None,
 ) -> Run:
-    run_dir = root / "e01" / "20261019T000000Z-aaaaaaaa-bbbbbbb"
+    run_dir = root / "e01" / f"20261019T000000Z-{kind}-bbbbbbb"
     run_dir.mkdir(parents=True, exist_ok=True)
     (run_dir / "config.resolved.yaml").write_text(
         "schema_version: 1\nexperiment: e01\nseed: 1\n"
-        "server: {kind: vllm-metal, endpoint: 'http://x/v1', model: m}\n"
+        f"server: {{kind: {kind}, endpoint: 'http://x/v1', model: m}}\n"
         "load: {mode: closed, concurrency: 1, requests: 1}\n"
         "workload: {classes: [{name: c, prompt: {distribution: fixed, tokens: 1},"
         " output: {distribution: fixed, tokens: 1}}]}\n"
@@ -177,3 +178,42 @@ def test_find_and_latest_run(run_factory: RunFactory, tmp_path: Path) -> None:
     latest = latest_run(root, "alpha")
     assert latest is not None and latest.path == max(first.path, second.path, key=lambda p: p.name)
     assert latest_run(root, "missing") is None
+
+
+def test_reasons_for_selects_measurement_backend(tmp_path: Path) -> None:
+    cuda_run = _written_run(tmp_path / "cuda", kind="vllm")
+    metal_run = _written_run(tmp_path / "metal", kind="vllm-metal")
+    assert cuda_run.reasons_for("vllm") == []
+    assert cuda_run.unreportable_reasons == ["server.kind is vllm, not vllm-metal"]
+    assert metal_run.reasons_for("vllm") == ["server.kind is vllm-metal, not vllm"]
+    assert metal_run.reasons_for("vllm-metal") == []
+
+
+def test_gpu_reads_gpu_parquet_and_is_empty_when_absent(tmp_path: Path) -> None:
+    from llmserve.metrics.gpu import GpuSample
+    from llmserve.runner import storage
+
+    run = _written_run(tmp_path)
+    assert run.gpu().empty
+    rep = run.path / "rep-00"
+    rep.mkdir()
+    storage.write_gpu(
+        rep / "gpu.parquet",
+        [
+            GpuSample(
+                t_ns=2_000_000_000,
+                gpu_idx=0,
+                util_pct=50.0,
+                mem_used=1e9,
+                mem_total=24e9,
+                power_w=45.0,
+                temp_c=60.0,
+                sm_clock=1800.0,
+                mem_clock=6251.0,
+            )
+        ],
+    )
+    frame = run.gpu()
+    assert list(frame["rep"]) == [0]
+    assert list(frame["t_s"]) == [2.0]
+    assert list(frame["sm_clock"]) == [1800.0]

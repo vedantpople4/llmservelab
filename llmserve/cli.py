@@ -159,7 +159,7 @@ def _analyze(path: str) -> int:
     return 0
 
 
-def _report(path: str, *, out: str, dev: bool, figures: str) -> int:
+def _report(path: str, *, out: str, dev: bool, figures: str, backend: str) -> int:
     from llmserve.analysis.report import build_report
 
     root = Path(path)
@@ -170,7 +170,7 @@ def _report(path: str, *, out: str, dev: bool, figures: str) -> int:
     if spec is not None and not spec.is_file():
         print(f"FAIL {figures}: no figures file", file=sys.stderr)
         return 2
-    print(f"ok   {build_report(root, Path(out), dev=dev, figures=spec)}")
+    print(f"ok   {build_report(root, Path(out), dev=dev, figures=spec, backend=backend)}")
     return 0
 
 
@@ -367,6 +367,12 @@ def main(argv: list[str] | None = None) -> None:
         default="paper/figures.yaml",
         help="the paper's figure list to build too (default paper/figures.yaml; '' for none)",
     )
+    report.add_argument(
+        "--backend",
+        default="vllm-metal",
+        choices=("vllm-metal", "vllm"),
+        help="measurement backend required for reportable runs (default vllm-metal)",
+    )
     args = parser.parse_args(argv)
     if args.command == "validate":
         raise SystemExit(_validate(args.paths))
@@ -423,5 +429,13 @@ def main(argv: list[str] | None = None) -> None:
             )
         )
     if args.command == "report":
-        raise SystemExit(_report(args.path, out=args.out, dev=args.dev, figures=args.figures))
+        raise SystemExit(
+            _report(
+                args.path,
+                out=args.out,
+                dev=args.dev,
+                figures=args.figures,
+                backend=args.backend,
+            )
+        )
     raise SystemExit(f"llmserve {args.command}: not implemented yet")

@@ -64,7 +64,7 @@ from llmserve.analysis.policies import (
     split_policy,
 )
 from llmserve.analysis.profile import Profile, kv_at_dispatch, profile
-from llmserve.analysis.runs import Run, latest_run
+from llmserve.analysis.runs import MEASUREMENT_KIND, Run, latest_run
 from llmserve.analysis.stats import Estimate, mean_ci
 from llmserve.analysis.suites import SuiteRuns, load_suite_runs, suite_file_for, sweep_table
 from llmserve.scheduler.estimators import CostModel, DecodeFit, PrefillFit, fit_decode
@@ -132,10 +132,13 @@ class Exhibit:
 class _Report:
     """One build: loaded suites, exclusions, and the exhibits written so far."""
 
-    def __init__(self, root: Path, out_dir: Path, dev: bool) -> None:
+    def __init__(
+        self, root: Path, out_dir: Path, dev: bool, backend: str = MEASUREMENT_KIND
+    ) -> None:
         self.root = root
         self.out_dir = out_dir
         self.dev = dev
+        self.backend = backend
         self.excluded: list[Excluded] = []
         self.exhibits: list[Exhibit] = []
         self.baseline: list[tuple[str, Run]] = []  # E01–E07 shown, filled by _baseline_section
@@ -199,18 +202,23 @@ class _Report:
             loaded = load_suite_runs(self.root, name)
             if loaded is not None and not self.dev:
                 for point in loaded.points:
-                    reasons = point.run.unreportable_reasons
+                    reasons = point.run.reasons_for(self.backend)
                     if reasons:
                         self.excluded.append(
                             Excluded(name, point.label, point.run.run_id, tuple(reasons))
                         )
-                loaded = loaded.keep(lambda run: run.reportable)
+                loaded = loaded.keep(lambda run: not run.reasons_for(self.backend))
             self._suites[name] = loaded
         return self._suites[name]
 
 
 def build_report(
-    results_root: Path, out_dir: Path, *, dev: bool = False, figures: Path | None = None
+    results_root: Path,
+    out_dir: Path,
+    *,
+    dev: bool = False,
+    figures: Path | None = None,
+    backend: str = MEASUREMENT_KIND,
 ) -> Path:
     """Write `baseline.md`, `figures/*.png` and (when fittable) `cost_model.json` to `out_dir`.
     With `figures` (`paper/figures.yaml`), also every paper figure it lists."""
@@ -220,7 +228,7 @@ def build_report(
     (out_dir / "cost_model.json").unlink(missing_ok=True)
     (out_dir / "output_prior.json").unlink(missing_ok=True)
 
-    r = _Report(results_root, out_dir, dev)
+    r = _Report(results_root, out_dir, dev, backend=backend)
     concurrency = r.suite(CONCURRENCY)
     prompt = r.suite(PROMPT_LENGTH)
     verdicts = [
@@ -311,11 +319,11 @@ def _baseline_section(r: _Report) -> list[str]:
     shown: list[tuple[str, Run]] = []
     for exp in BASELINE:
         run = latest_run(r.root, exp)
-        if run is not None and not r.dev and run.unreportable_reasons:
-            r.excluded.append(
-                Excluded("baseline", exp, run.run_id, tuple(run.unreportable_reasons))
-            )
-            run = None
+        if run is not None and not r.dev:
+            reasons = run.reasons_for(r.backend)
+            if reasons:
+                r.excluded.append(Excluded("baseline", exp, run.run_id, tuple(reasons)))
+                run = None
         if run is None:
             lines.append(
                 f"| {exp} | — | — | — | — | Not yet run: "

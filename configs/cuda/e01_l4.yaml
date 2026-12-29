@@ -1,0 +1,32 @@
+# E01 on NVIDIA L4 (Colab Pro): 128-token prompts, 128-token outputs, concurrency 1.
+schema_version: 1
+experiment: e01-l4
+seed: 42
+repetitions: 1
+
+server:
+  kind: vllm
+  endpoint: http://localhost:8000/v1
+  model: Qwen/Qwen2.5-7B-Instruct-AWQ
+  model_revision: b25037543e9394b818fdfca67ab2a00ecc7dd641
+  expected_version: "0.10.2"
+  prefix_caching: false
+  long_prefill_token_threshold: 256
+  gpu_memory_utilization: 0.5
+
+load:
+  mode: closed
+  concurrency: 1
+  requests: 100
+
+workload:
+  classes:
+    - name: p128_o128
+      prompt: {distribution: fixed, tokens: 128}
+      output: {distribution: fixed, tokens: 128}
+
+measurement:
+  warmup: {requests: 20}
+  samplers:
+    gpu_hz: 10
+    server_hz: 2
