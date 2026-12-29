@@ -820,8 +820,9 @@
               of FIFO&rsquo;s generated tok/s.
             </p>
             <p class="hyp-evidence">
-              <code>eval-mixed</code>: +0.37 s at &rho; 0.85, &minus;0.49 s at &rho; 0.95 (both CIs
-              cross zero; throughput &gt;99%). <code>paper-01</code>: within
+              <code>eval-mixed</code> (paired seeds): +0.05 s at &rho; 0.85 (4 seed pairs,
+              CI &minus;0.97 to +1.19 s), &minus;0.49 s at &rho; 0.95 (5 seed pairs, CI &minus;4.28
+              to +2.13 s); throughput &gt;99%. <code>paper-01</code>: within
               <strong>&plusmn;6%</strong> in all 5 clock-matched cells, every CI across zero.
             </p>
             <span class="hyp-suite">Suites: <code>eval-mixed</code>, <code>paper-01</code></span>
@@ -839,8 +840,9 @@
             </p>
             <p class="hyp-evidence">
               Pool 0.5 &rarr; 0.4 with 25% &rarr; 40% long-context share pushes P95 from
-              <strong>5 s to 606 s</strong> and preemptions from 0 to ~250/run. WAAS beats FIFO
-              in 5 of 12 cells, with no trend. Rule written after data.
+              <strong>5 s to 542 s</strong> and preemptions from 0 to ~240/run. WAAS beats FIFO
+              in 5 of 11 seed pairs (cell 0.4/0.4 is &minus;5% on 1 seed), with no trend. Rule
+              written after data.
             </p>
             <span class="hyp-suite">Suite: <code>kv-pressure</code></span>
           </article>
@@ -1041,7 +1043,7 @@
                 src="assets/figures/h6-gain-vs-pressure.png"
                 alt="Heatmap of WAAS gain on interactive TTFT P95 by KV pool size and long-context share"
                 class="zoomable-img"
-                data-caption="Figure 6 — H6 (kv-pressure suite): WAAS gain vs. FIFO as KV pool shrinks (0.5 → 0.45 → 0.4, i.e., 52.8k → 36.2k → 19.5k tokens) and long-context share grows (25% → 40%). Preemptions explode from 0 to ~250/run and P95 shoots from 5 s to 606 s with no scheduling trend."
+                data-caption="Figure 6 — H6 (kv-pressure suite): WAAS gain vs. FIFO as KV pool shrinks (0.5 → 0.45 → 0.4, i.e., 52.8k → 36.2k → 19.5k tokens) and long-context share grows (25% → 40%). Preemptions explode from 0 to ~240/run and P95 shoots from 5 s to 542 s with no scheduling trend. Cell (0.4, 0.4) has one seed after a thermal-drift exclusion."
                 loading="lazy"
               />
             </div>
@@ -1052,8 +1054,8 @@
               </div>
               <strong>KV pool exhaustion overwhelms admission order.</strong> Shrinking memory from
               52.8k to 19.5k tokens with 40% long-context prompts drives P95 TTFT from 5 s to
-              606 s and preemptions from 0 to ~250/run. WAAS beats FIFO in 5 of 12 cells with no
-              consistent trend.
+              542 s and preemptions from 0 to ~240/run. WAAS beats FIFO in 5 of 11 seed pairs
+              (cell 0.4/0.4 is &minus;5% on 1 seed) with no trend.
             </figcaption>
           </figure>
 
