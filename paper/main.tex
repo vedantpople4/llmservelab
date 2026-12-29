@@ -1,9 +1,10 @@
 \documentclass[11pt]{article}
-\usepackage[margin=1in]{geometry}
+\usepackage[margin=0.84in]{geometry}
 \usepackage[T1]{fontenc}
 \usepackage{lmodern}
 \usepackage{amsmath}
 \usepackage{booktabs}
+\usepackage{array}
 \usepackage{graphicx}
 \usepackage{xcolor}
 \usepackage[hidelinks]{hyperref}
@@ -16,8 +17,8 @@
 
 \title{Admission Order Is Not the Lever:\\
 Workload-Aware Scheduling in Front of vLLM on a Fanless Laptop GPU}
-\author{LLMServeLab\\\small\url{https://github.com/vedantpople4/llmservelab}}
-\date{December 2026}
+\author{Vedant Pople\\\small\url{https://github.com/vedantpople4/llmservelab}}
+\date{December 28, 2026}
 
 \begin{document}
 \maketitle
@@ -104,7 +105,8 @@ which request enters vLLM next, independently of the engine version. (B) vLLM's 
 \flag{scheduling-policy priority} reorders vLLM's own waiting queue by a per-request
 priority. (C) Patching vLLM's scheduler controls batch composition but ties the work to one
 engine version. We chose A as the research surface and B as a cross-check (ADR-0001). C is out
-of scope, and Section~\ref{sec:discussion} argues it is where the lever is.
+of scope, and Section~\ref{sec:discussion} argues it is where the lever is (see
+Appendix~\ref{app:adr} for all architecture decision records).
 
 The gateway runs inside the benchmark process (ADR-0002) as an asyncio admission controller.
 It wakes on enqueue, on completion and on a 5\,ms timer, and admits through the configured
@@ -122,10 +124,11 @@ seed serves identical requests of exactly the requested length (ADR-0005). A tra
 arrivals and lengths from a file.
 
 \paragraph{Open-loop load.} The driver fires each request at its scheduled time without
-waiting for earlier ones (ADR-0003), so arrivals, not the server, set the pace. Closed-loop load
-proved misleading: with fixed lengths, requests finish together, their replacements arrive
-together, and vLLM prefills each cohort as one batch. At concurrency 16, TTFT was 4.1\,s for a
-0.33\,s prefill with vLLM's waiting queue empty, an artifact of load shape, not queueing.
+waiting for earlier ones (ADR-0003), so arrivals, not the server, set the pace~\cite{schroeder2006}.
+Closed-loop load proved misleading: with fixed lengths, requests finish together, their
+replacements arrive together, and vLLM prefills each cohort as one batch. At concurrency 16,
+TTFT was 4.1\,s for a 0.33\,s prefill with vLLM's waiting queue empty, an artifact of load
+shape, not queueing.
 
 \paragraph{One clock and stored runs.} All timestamps come from one monotonic clock for the
 whole process (ADR-0006). A run directory holds the resolved config, metadata (server version
@@ -148,7 +151,9 @@ smallest
 \end{equation}
 where $a_r$ is the arrival time, $p_r$ the prompt length, $\hat{o}_r$ the estimated output
 length, $P$ the fitted unloaded prefill time, and $D(b)$ the fitted decode step time at batch
-$b = 16$. A request that waits $w$ seconds longer is worth one second less of predicted
+$b = 16$. On our platform, least-squares fits give
+$P(p) = 0.107 + 1.75\times10^{-3}p + 2.37\times10^{-8}p^2$\,s ($R^2 = 0.999$, $n = 630$) and
+$D(b) = 0.089 + 6.67\times10^{-3}b$\,s ($R^2 = 0.976$, $n = 24$). A request that waits $w$ seconds longer is worth one second less of predicted
 service. $w = 0$ is FIFO, and a large $w$ approaches SJF. To bound starvation, each waiting
 request counts how often a later arrival is admitted ahead of it. Once the oldest waiting
 request reaches \texttt{max\_bypass} it is admitted next. The oldest request always has the
@@ -207,7 +212,7 @@ evidence, in the order the project found it.
 \centering\small
 \caption{Hypotheses and verdicts. TTFT is the interactive class's P95 unless stated.}
 \label{tab:hyp}
-\begin{tabular}{p{0.38\linewidth}p{0.14\linewidth}p{0.38\linewidth}}
+\begin{tabular}{p{0.38\linewidth}>{\raggedright\arraybackslash}p{0.15\linewidth}p{0.38\linewidth}}
 \toprule
 Hypothesis & Verdict & Evidence \\
 \midrule
@@ -224,10 +229,11 @@ H6: WAAS gain grows with KV pressure & Inconclusive (rule post hoc) & WAAS below
 \subsection{Where the time goes}
 
 Decode is 79\% to 98\% of mean end-to-end time for every class, so TTFT is the part an admission
-order can move. In the mixed workload the KV cache fills, requests wait in vLLM's queue
-(1.36\,s mean), and a long-context prefill stalls every running request at once, for up to
-5.6\,s in one step. That stall is the head-of-line blocking H2 measures: the same interactive
-requests have a P95 TTFT of 15.3\,s in the mixed workload against 2.7\,s alone.
+order can move. In the mixed workload at \rhoval{0.8} before enabling the prefill threshold
+(\texttt{profile-mixed}), the KV cache fills, requests wait in vLLM's queue (1.36\,s mean), and
+a long-context prefill stalls every running request at once, for up to 5.6\,s in one step. That
+stall is the head-of-line blocking H2 measures: the same interactive requests have a P95 TTFT of
+15.3\,s in the mixed workload against 2.7\,s alone.
 
 \subsection{The server threshold removes most of the tail}
 
@@ -272,6 +278,7 @@ $\rho$ & Setup & Interactive & Gen.-heavy & Long-context & Gen.\ tok/s \\
 
 \subsection{WAAS on held-out seeds (H5)}
 
+H5 was pre-registered at cap 16 (before Section~\ref{sec:matrix} switches to cap 32).
 On five held-out seeds, mixed workload, cap 16, WAAS ($w = 2$) against FIFO gave an interactive
 P95 of 4.25 against 4.21\,s at \rhoval{0.85} ($+0.05$\,s, CI $-0.97$ to $+1.19$; four seeds,
 because one WAAS run was on battery power) and 7.73
@@ -282,6 +289,7 @@ where it stayed near 5\,s. The threshold had already removed most of the queuein
 designed to reorder.
 
 \subsection{Across workloads: the \texttt{paper\_01} matrix}
+\label{sec:matrix}
 
 The final matrix compares gateway FIFO, gateway WAAS (both at cap 32) and no gateway on four
 workloads at \rhoval{0.5}, 0.85 and 1.2, with two held-out seeds, 72 runs, plus six trace
@@ -305,13 +313,15 @@ exclude zero are all hollow. Each traces to one seed whose FIFO or WAAS run ran 
 and WAAS at 13.1\,s. Below capacity, all three setups are within 0.5\,s of each other on
 interactive P95 wherever clocks match.
 
-\paragraph{Overload trades classes.} Under bursty overload (mixed bursty, \rhoval{1.2}, the
-seed whose clocks were within 32\,MHz), WAAS cut interactive P95 from 205\,s to 127\,s against
-FIFO, while generation-heavy P95 rose from 188\,s to 315\,s. No gateway beat both, at 87\,s and
-68\,s (Figure~\ref{fig:mixb}). An earlier overload suite showed the same trade: 23.5 against
-39.4\,s interactive, at the price of 155 against 38\,s generation-heavy. \texttt{max\_bypass}
-bounds how often a request is passed over, not how long it waits, and past capacity 32 bypasses
-add up to minutes.
+\paragraph{Overload trades classes.} Under bursty overload (mixed bursty, \rhoval{1.2}),
+Figure~\ref{fig:mixb} shows the two-seed pool, while isolating seed 2001 (whose clocks matched
+within 32\,MHz) reveals the class trade-off: WAAS cut interactive P95 from 205\,s to 127\,s
+against FIFO, while generation-heavy P95 rose from 188\,s to 315\,s. No gateway beat both, at
+87\,s and 68\,s (seed 2000's no-gateway run ran slower at 831\,MHz, lifting the pooled bar in
+Figure~\ref{fig:mixb}). An earlier overload suite showed the same trade: 23.5 against 39.4\,s
+interactive, at the price of 155 against 38\,s generation-heavy. \texttt{max\_bypass} bounds
+how often a request is passed over, not how long it waits, and past capacity 32 bypasses add up
+to minutes.
 
 \begin{figure}[t]
 \centering
@@ -344,7 +354,7 @@ pressure (Figure~\ref{fig:h6}): it is below FIFO in 5 of the 11 complete
 
 \begin{figure}[t]
 \centering
-\includegraphics[width=0.55\linewidth]{h6-gain-vs-pressure.png}
+\includegraphics[width=0.52\linewidth]{h6-gain-vs-pressure.png}
 \caption{WAAS minus FIFO interactive P95 TTFT as a percent of FIFO, by KV pool and long-context
 share, pooled over two seeds. Blue is a WAAS gain. The cell at pool 0.4 and share 0.4 has one
 seed, because the other seed's FIFO run failed the thermal check.}
@@ -433,5 +443,39 @@ about 54 hours, and \texttt{llmserve report} rebuilds every figure from
 
 \bibliographystyle{plainnat}
 \bibliography{refs}
+
+\clearpage
+\appendix
+\section{Architecture Decision Records}
+\label{app:adr}
+
+Every design choice cited inline as ADR-\emph{XXXX} corresponds to a numbered markdown document
+in \texttt{docs/adr/} in the repository. Table~\ref{tab:adrs} summarizes all fourteen records.
+
+\begin{table}[h]
+\centering\small
+\caption{Summary of architecture decision records (\texttt{docs/adr/0001}--\texttt{0014}).}
+\label{tab:adrs}
+\begin{tabular}{@{}lp{0.78\linewidth}@{}}
+\toprule
+ID & Decision \\
+\midrule
+ADR-0001 & Schedule at a gateway that caps requests in flight \\
+ADR-0002 & The gateway core is a library that runs in the benchmark process \\
+ADR-0003 & Closed-loop and open-loop load are separate modes \\
+ADR-0004 & Workloads are generated before a run and saved \\
+ADR-0005 & Send prompts as token IDs with forced output length \\
+ADR-0006 & One monotonic clock for all measurements \\
+ADR-0007 & The run, not the request, is the unit of replication \\
+ADR-0008 & Experiment configs are validated with pydantic \\
+ADR-0009 & Local backends on a Mac for development \\
+ADR-0010 & Ollama, LM Studio and NIM are development surfaces \\
+ADR-0011 & Free Kaggle T4 is the measurement hardware (superseded by ADR-0013) \\
+ADR-0012 & vllm-metal on a Mac is the scheduler development platform \\
+ADR-0013 & The M5 MacBook with vllm-metal is the measurement platform \\
+ADR-0014 & WAAS v1 is an age-weighted cost order with a bypass bound \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \end{document}

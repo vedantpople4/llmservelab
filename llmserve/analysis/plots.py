@@ -425,15 +425,28 @@ def headline(table: pd.DataFrame, *, metric: str, title: str) -> Figure:
         matched = rows["matched"].to_numpy(bool)
         ax.plot(x[matched], y[matched], "o", color=PALETTE[0], label="clocks matched")
         ax.plot(x[~matched], y[~matched], "o", mfc="white", color=PALETTE[0], label="clocks differ")
-        for xi, yi, ratio in zip(x, hi, rows["throughput_ratio"], strict=True):
-            ax.annotate(
-                f"×{ratio:.2f}",
-                (xi, yi),
-                textcoords="offset points",
-                xytext=(0, 4),
-                ha="center",
-                fontsize=8,
-            )
+        ax.margins(y=0.15)
+        for xi, lo_i, hi_i, ratio in zip(x, lo, hi, rows["throughput_ratio"], strict=True):
+            if hi_i < 0:
+                ax.annotate(
+                    f"×{ratio:.2f}",
+                    (xi, lo_i),
+                    textcoords="offset points",
+                    xytext=(0, -6),
+                    ha="center",
+                    va="top",
+                    fontsize=8,
+                )
+            else:
+                ax.annotate(
+                    f"×{ratio:.2f}",
+                    (xi, hi_i),
+                    textcoords="offset points",
+                    xytext=(0, 5),
+                    ha="center",
+                    va="bottom",
+                    fontsize=8,
+                )
         ax.set_xticks(x, [_panel_title(p) for p in rows["panel"]])
         ax.set_xlim(-0.5, len(rows) - 0.5)
         ax.set_title(workload)
