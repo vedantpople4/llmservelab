@@ -409,3 +409,33 @@ def test_build_report_backend_selects_cuda_vllm_runs(tmp_path: Path) -> None:
     assert "| e01 | closed C=1 | c | 1 | yes |" in md
     assert "| e02 | — | — | — | — | Not yet run" in md
     assert "server.kind is vllm-metal, not vllm" in md
+
+
+def test_cli_report_ignores_invalid_inherited_mplbackend(tmp_path: Path) -> None:
+    import os
+    import subprocess
+    import sys
+
+    root = tmp_path / "results"
+    (root / "_suites").mkdir(parents=True)
+    out = tmp_path / "out"
+    env = {**os.environ, "MPLBACKEND": "module://matplotlib_inline.backend_inline"}
+    proc = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            "import sys; from llmserve.cli import main; main(sys.argv[1:])",
+            "report",
+            str(root),
+            "-o",
+            str(out),
+            "--figures",
+            "",
+        ],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, proc.stderr
+    assert (out / "baseline.md").is_file()

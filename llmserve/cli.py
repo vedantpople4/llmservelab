@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
@@ -160,6 +161,9 @@ def _analyze(path: str) -> int:
 
 
 def _report(path: str, *, out: str, dev: bool, figures: str, backend: str) -> int:
+    # Headless report builds must ignore inherited notebook backends (e.g. Colab's
+    # module://matplotlib_inline.backend_inline), which fail before Agg is selected.
+    os.environ["MPLBACKEND"] = "Agg"
     from llmserve.analysis.report import build_report
 
     root = Path(path)
