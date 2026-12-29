@@ -1,0 +1,44 @@
+# L4-calibrated capacity search for the Azure conv trace mix (defines rho = 1 on L4).
+suite: capacity-azure-conv
+description: >-
+  L4-calibrated capacity search for the steady window of the Azure LLM inference trace 2023
+  (conversation, configs/traces/) on CUDA vLLM 0.10.2 (threshold 256, GPU util 0.5). The window's
+  150 requests arrive at 4.36 req/s raw; time_scale 0.1146 to 0.6875 covers 0.5 to 3.0 req/s.
+  One repetition locates the knee.
+base: ../e01_l4.yaml
+set:
+  repetitions: 1
+  server.kind: vllm
+  server.expected_version: "0.10.2"
+  server.long_prefill_token_threshold: 256
+  server.gpu_memory_utilization: 0.5
+  load:
+    mode: open
+    arrival: {process: replay, trace: configs/traces/azure-conv-2023-steady.csv}
+    requests: 150
+  measurement.warmup_s: 10
+  measurement.cooldown_s: 0
+  workload:
+    trace: configs/traces/azure-conv-2023-steady.csv
+    classes:
+      - name: long_context
+        priority: medium
+        slo: {ttft_ms: 9000, tpot_ms: 200}
+        match: {prompt_min: 2048}
+        prompt: {distribution: fixed, tokens: 2048}
+        output: {distribution: fixed, tokens: 128}
+      - name: generation_heavy
+        priority: low
+        slo: {ttft_ms: 6000, tpot_ms: 300}
+        match: {output_min: 256}
+        prompt: {distribution: fixed, tokens: 256}
+        output: {distribution: fixed, tokens: 512}
+      - name: interactive
+        priority: high
+        slo: {ttft_ms: 1500, tpot_ms: 200}
+        prompt: {distribution: uniform, min: 128, max: 512}
+        output: {distribution: fixed, tokens: 128}
+sweep:
+  field: load.arrival.time_scale
+  values: [0.1146, 0.2292, 0.3438, 0.4583, 0.5729, 0.6875]
+  label: "t{value:.4f}"
