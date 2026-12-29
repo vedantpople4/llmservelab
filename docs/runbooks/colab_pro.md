@@ -66,8 +66,27 @@ With `--backend vllm`:
   macOS `power.parquet` is absent, keeping the same `±15 MHz` clock-matching discipline as the Mac
   study.
 
+## Avoiding Colab disconnects
+
+Long multi-point suite cells are more vulnerable to Colab GPU idle timeouts and silent stalls.
+Section 6 of [`notebooks/colab_pro.ipynb`](../../notebooks/colab_pro.ipynb) splits execution into
+small, resumable cells:
+
+- **30-second heartbeat:** `run()` starts a background `heartbeat_thread()` that prints UTC time,
+  elapsed minutes, `nvidia-smi` (GPU %, temperature °C, SM MHz), and live vLLM `/metrics`
+  (`run`, `wait`, `kv%`) every 30 seconds so you can immediately tell whether a point is making
+  progress or stalled.
+- **`MAX_POINTS` (default `2`):** `run_next_points(suite_path, max_points=MAX_POINTS)` checks
+  `http://127.0.0.1:8000/health`, reads pending labels via `llmserve suite --plan`, and executes
+  each point individually via `--only <label>`, saving logs to Drive after every single point.
+  Set `MAX_POINTS = 1` if a connection is particularly flaky.
+- **Per-suite mini-cells:** Section 6c gives each of the five L4 capacity suites its own cell;
+  re-running any cell resumes from the next pending point.
+- **Live Health & Progress Check (Section 6a):** Prints a one-glance GPU/vLLM snapshot and the
+  `done` / `pending` counts across all five L4 capacity suites without starting a measurement.
+
 ## Session discipline
 
 - All suite results write straight to `MyDrive/llmservelab/results_l4/`, so rerunning the same
-  `SUITE` skips finished valid points.
+  `SUITE` (or mini-cell) skips finished valid points.
 - Disconnect (**Runtime → Disconnect and delete runtime**) when idle so compute units don't drain.
