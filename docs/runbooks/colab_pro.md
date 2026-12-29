@@ -40,16 +40,24 @@ SKU in its own Drive directory (default: `MyDrive/llmservelab/results_l4/`).
    - `configs/cuda/suites/capacity_long_context_heavy.yaml` (0.4–2.0 req/s)
    - `configs/cuda/suites/capacity_generation_heavy.yaml` (0.5–2.2 req/s)
    - `configs/cuda/suites/capacity_azure_conv.yaml` (0.5–3.0 req/s)
-   Run **Section 6d** (`rebuild_report()`) and enter the measured capacities under
-   `## Capacity (ρ = 1)` into `L4_CAP` in **Section 0**. Sections 7–10 refuse to run until their
-   required `L4_CAP` keys are set, preventing M5 Mac rates from accidentally running on L4.
+   Run **Section 6d** (`rebuild_report()`) and confirm the measured L4 capacities pre-filled in
+   `L4_CAP` in **Section 0**:
+   - `interactive`: **4.5 req/s**
+   - `mixed`: **1.0 req/s**
+   - `long_context_heavy`: **0.7 req/s**
+   - `generation_heavy`: **0.8 req/s**
+   - `azure_conv`: **1.0 req/s**
+   Sections 7–10 refuse to run if any required `L4_CAP` key is unset, preventing M5 Mac rates from
+   accidentally running on L4.
 3. **H2 head-of-line blocking (Section 7):** Runs `h2_interactive.yaml` and `h2_mixed.yaml` at
    `ρ = 0.85` using `L4_CAP`.
 4. **Core matrix (Section 8, 72 points):** Four per-workload mini-cells for
    `experiments/paper_01.yaml` (`interactive`, `lch`, `gh`, and bursty `mixb`), scaling each
    workload with `L4_CAP` and overriding `mixb` with the full `load.arrival` bursty JSON subtree.
 5. **Azure conversation trace (Section 9, 6 points):** Two mini-cells (`steady`, `bursty`) for
-   `experiments/paper_01_trace.yaml`, scaling `time_scale` by `L4_CAP["azure_conv"] / 0.1`.
+   `experiments/paper_01_trace.yaml`, scaling `time_scale` by `L4_CAP["azure_conv"] / 0.1` and
+   scaling `warmup_s` / `cooldown_s` inversely (`12.0 s` / `6.0 s` at `cap = 1.0 req/s`) so L4's
+   ~176 s replay is not trimmed away by M5's 120 s / 60 s window defaults.
 6. **KV pressure — H6 (Section 10, 36 points):** Three mini-cells (`kv050`, `kv040`, `kv045`) for
    `configs/suites/kv_pressure.yaml`. Each cell calls `start_vllm(gpu_mem_util=...)` to safely
    restart vLLM only when the active pool size differs.
