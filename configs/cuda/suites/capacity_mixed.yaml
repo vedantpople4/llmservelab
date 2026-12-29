@@ -1,0 +1,40 @@
+# L4-calibrated capacity search for the mixed workload (defines rho = 1 on L4).
+suite: capacity-mixed
+description: >-
+  L4-calibrated capacity search for E07's mixed workload (0.60 interactive / 0.25 long_context /
+  0.15 generation_heavy) on CUDA vLLM 0.10.2 (threshold 256, GPU util 0.5): Poisson arrivals at
+  0.6 to 3.5 req/s for 240 s (warm-up 30 s, cool-down 15 s trimmed). One repetition locates the knee.
+base: ../e01_l4.yaml
+set:
+  repetitions: 1
+  server.kind: vllm
+  server.expected_version: "0.10.2"
+  server.long_prefill_token_threshold: 256
+  server.gpu_memory_utilization: 0.5
+  load: {mode: open, arrival: {process: poisson}, duration_s: 240}
+  measurement.warmup_s: 30
+  measurement.cooldown_s: 15
+  workload:
+    classes:
+      - name: interactive
+        weight: 0.60
+        priority: high
+        slo: {ttft_ms: 1500, tpot_ms: 200}
+        prompt: {distribution: uniform, min: 128, max: 512}
+        output: {distribution: fixed, tokens: 128}
+      - name: long_context
+        weight: 0.25
+        priority: medium
+        slo: {ttft_ms: 9000, tpot_ms: 200}
+        prompt: {distribution: choice, values: [2048, 4096, 8192], weights: [0.5, 0.3, 0.2]}
+        output: {distribution: fixed, tokens: 128}
+      - name: generation_heavy
+        weight: 0.15
+        priority: low
+        slo: {ttft_ms: 6000, tpot_ms: 300}
+        prompt: {distribution: fixed, tokens: 256}
+        output: {distribution: choice, values: [512, 1024]}
+sweep:
+  field: load.arrival.rate
+  values: [0.6, 1.0, 1.4, 1.8, 2.2, 2.8, 3.5]
+  label: "r{value:.2f}"

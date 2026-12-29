@@ -33,14 +33,14 @@ SKU in its own Drive directory (default: `MyDrive/llmservelab/results_l4/`).
 1. **Calibration (Section 5):** Set `RUN_CALIBRATION = True`. Runs `prompt_length` and
    `concurrency_p128`, then generates `results_l4/report/cost_model.json` via
    `llmserve report --backend vllm`.
-2. **Capacity sweeps (Section 6):** Set `SUITE` to each capacity suite (with `--set` overrides
-   applied automatically by `CUDA_SETS`):
-   - `configs/suites/capacity_interactive.yaml`
-   - `configs/suites/capacity_mixed.yaml`
-   - `configs/suites/capacity_long_context_heavy.yaml`
-   - `configs/suites/capacity_generation_heavy.yaml`
-   - `configs/suites/capacity_azure_conv.yaml`
-   Record the measured L4 capacities (they will be much higher than the Mac's 0.1–0.4 req/s).
+2. **Capacity sweeps (Section 6):** Set `SUITE` to each L4-calibrated capacity suite under
+   `configs/cuda/suites/` (keeping `CUDA_SETS` enabled):
+   - `configs/cuda/suites/capacity_interactive.yaml` (1.5–7.0 req/s)
+   - `configs/cuda/suites/capacity_mixed.yaml` (0.6–3.5 req/s)
+   - `configs/cuda/suites/capacity_long_context_heavy.yaml` (0.4–2.0 req/s)
+   - `configs/cuda/suites/capacity_generation_heavy.yaml` (0.5–2.2 req/s)
+   - `configs/cuda/suites/capacity_azure_conv.yaml` (0.5–3.0 req/s)
+   Record the measured L4 capacities reported in `results_l4/report/baseline.md`.
 3. **Matrix & Azure trace (Section 6):**
    - `experiments/paper_01.yaml` (72 points; update capacities/scale first for the L4 or pass
      per-workload `--only` subsets)
