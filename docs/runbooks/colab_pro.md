@@ -50,16 +50,21 @@ SKU in its own Drive directory (default: `MyDrive/llmservelab/results_l4/`).
    Sections 7–10 refuse to run if any required `L4_CAP` key is unset, preventing M5 Mac rates from
    accidentally running on L4.
 3. **H2 head-of-line blocking (Section 7):** Runs `h2_interactive.yaml` and `h2_mixed.yaml` at
-   `ρ = 0.85` using `L4_CAP`.
+   `ρ = 0.85` using `L4_CAP`. With `L4_SAMPLE_MATCHED = True` (default), uses `480 s` windows
+   (`40 s` warm-up, `20 s` cool-down); set `False` for verbatim `1800 s` M5 wall-clock windows.
 4. **Core matrix (Section 8, 72 points):** Four per-workload mini-cells for
    `experiments/paper_01.yaml` (`interactive`, `lch`, `gh`, and bursty `mixb`), scaling each
-   workload with `L4_CAP` and overriding `mixb` with the full `load.arrival` bursty JSON subtree.
+   workload with `L4_CAP` and keeping strict `max_in_flight = 32` parity. With
+   `L4_SAMPLE_MATCHED = True` (default), uses `360 s` windows (`36 s` warm-up, `18 s` cool-down;
+   `72 s`/`18 s` bursty cycles for `mixb`) for ~2–3× M5's sample count per point in ~16.5 h /
+   ~45 compute units across Sections 7–10. Set `False` for verbatim `1200 s` M5 windows.
 5. **Azure conversation trace (Section 9, 6 points):** Two mini-cells (`steady`, `bursty`) for
    `experiments/paper_01_trace.yaml`, scaling `time_scale` by `L4_CAP["azure_conv"] / 0.1` and
    scaling `warmup_s` / `cooldown_s` inversely (`12.0 s` / `6.0 s` at `cap = 1.0 req/s`) so L4's
    ~176 s replay is not trimmed away by M5's 120 s / 60 s window defaults.
 6. **KV pressure — H6 (Section 10, 36 points):** Three mini-cells (`kv050`, `kv040`, `kv045`) for
-   `configs/suites/kv_pressure.yaml`. Each cell calls `start_vllm(gpu_mem_util=...)` to safely
+   `configs/suites/kv_pressure.yaml` (keeping strict `max_in_flight = 32` parity and
+   `L4_SAMPLE_MATCHED` window scaling). Each cell calls `start_vllm(gpu_mem_util=...)` to safely
    restart vLLM only when the active pool size differs.
 7. **Final report & cleanup (Section 11):** Calls `rebuild_report()`, prints `timings.jsonl`, and
    persists logs to Drive.
